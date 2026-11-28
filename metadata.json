@@ -1,0 +1,6 @@
+{
+  "name": "GramReach Logistics",
+  "description": "Your Parcel, Our Responsibility. Book parcels from home, calculate delivery charges, pay online or choose COD, schedule doorstep pickup, and track shipments live across India.",
+  "requestFramePermissions": ["geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,1069 @@
+{
+  "entities": {
+    "Customer": {
+      "title": "Customer",
+      "description": "Registered customer profile for GramReach Logistics Customer App.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fullName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "mobile": {
+          "type": "string",
+          "maxLength": 20,
+          "pattern": "^\\+?[0-9]{10,15}$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 160
+        },
+        "photoUrl": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "role": {
+          "type": "string",
+          "enum": ["customer"]
+        },
+        "fcmToken": {
+          "type": "string",
+          "maxLength": 512
+        },
+        "notificationsEnabled": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "fullName", "mobile", "role", "createdAt", "updatedAt"]
+    },
+    "Address": {
+      "title": "Address",
+      "description": "Saved pickup or delivery address belonging to a customer.",
+      "type": "object",
+      "properties": {
+        "customerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "addressType": {
+          "type": "string",
+          "enum": ["pickup", "delivery", "both"]
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "contactName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "mobile": {
+          "type": "string",
+          "maxLength": 20,
+          "pattern": "^\\+?[0-9]{10,15}$"
+        },
+        "houseFlat": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "streetArea": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 200
+        },
+        "landmark": {
+          "type": "string",
+          "maxLength": 150
+        },
+        "city": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "state": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "pincode": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 6,
+          "pattern": "^[1-9][0-9]{5}$"
+        },
+        "instructions": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "lat": {
+          "type": "number"
+        },
+        "lng": {
+          "type": "number"
+        },
+        "isDefault": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "customerId",
+        "addressType",
+        "label",
+        "contactName",
+        "mobile",
+        "houseFlat",
+        "streetArea",
+        "city",
+        "state",
+        "pincode",
+        "isDefault",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Parcel": {
+      "title": "Parcel",
+      "description": "Physical parcel specifications tied to a booking.",
+      "type": "object",
+      "properties": {
+        "customerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "bookingId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "parcelType": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "actualWeightKg": {
+          "type": "number"
+        },
+        "lengthCm": {
+          "type": "number"
+        },
+        "widthCm": {
+          "type": "number"
+        },
+        "heightCm": {
+          "type": "number"
+        },
+        "volumetricWeightKg": {
+          "type": "number"
+        },
+        "chargeableWeightKg": {
+          "type": "number"
+        },
+        "packageCount": {
+          "type": "integer"
+        },
+        "isFragile": {
+          "type": "boolean"
+        },
+        "declaredValue": {
+          "type": "number"
+        },
+        "photoUrl": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "customerId",
+        "bookingId",
+        "parcelType",
+        "actualWeightKg",
+        "lengthCm",
+        "widthCm",
+        "heightCm",
+        "volumetricWeightKg",
+        "chargeableWeightKg",
+        "packageCount",
+        "isFragile",
+        "createdAt"
+      ]
+    },
+    "Booking": {
+      "title": "Booking",
+      "description": "Core parcel shipment booking shared across Customer, Delivery Boy, Admin, and Merchant apps.",
+      "type": "object",
+      "properties": {
+        "bookingId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "awbNumber": {
+          "type": "string",
+          "maxLength": 32,
+          "pattern": "^[A-Z0-9\\-]+$"
+        },
+        "idempotencyKey": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "customerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "serviceCode": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "serviceName": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "pickupAddress": {
+          "type": "object"
+        },
+        "deliveryAddress": {
+          "type": "object"
+        },
+        "parcelSummary": {
+          "type": "object"
+        },
+        "pricing": {
+          "type": "object"
+        },
+        "pickupSchedule": {
+          "type": "object"
+        },
+        "paymentMethod": {
+          "type": "string",
+          "enum": ["online", "cod"]
+        },
+        "paymentStatus": {
+          "type": "string",
+          "enum": ["pending", "paid", "cod_pending", "cod_collected", "refunded", "failed"]
+        },
+        "paymentId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "booking_confirmed",
+            "pickup_assigned",
+            "pickup_boy_on_the_way",
+            "parcel_picked_up",
+            "reached_origin_hub",
+            "in_transit",
+            "reached_destination_hub",
+            "out_for_delivery",
+            "delivered",
+            "cancelled"
+          ]
+        },
+        "assignedEmployeeId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "assignedEmployeeName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "assignedEmployeePhone": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "estimatedDeliveryDate": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "sourceApp": {
+          "type": "string",
+          "enum": ["customer_app", "merchant_app"]
+        },
+        "cancellationReason": {
+          "type": "string",
+          "maxLength": 250
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "bookingId",
+        "awbNumber",
+        "idempotencyKey",
+        "customerId",
+        "serviceCode",
+        "serviceName",
+        "pickupAddress",
+        "deliveryAddress",
+        "parcelSummary",
+        "pricing",
+        "pickupSchedule",
+        "paymentMethod",
+        "paymentStatus",
+        "status",
+        "estimatedDeliveryDate",
+        "sourceApp",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ShipmentTracking": {
+      "title": "ShipmentTracking",
+      "description": "Milestone scan and real GPS location event for a shipment.",
+      "type": "object",
+      "properties": {
+        "bookingId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "awbNumber": {
+          "type": "string",
+          "maxLength": 32,
+          "pattern": "^[A-Z0-9\\-]+$"
+        },
+        "customerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "booking_confirmed",
+            "pickup_assigned",
+            "pickup_boy_on_the_way",
+            "parcel_picked_up",
+            "reached_origin_hub",
+            "in_transit",
+            "reached_destination_hub",
+            "out_for_delivery",
+            "delivered",
+            "cancelled"
+          ]
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "locationLabel": {
+          "type": "string",
+          "maxLength": 150
+        },
+        "updatedByRole": {
+          "type": "string",
+          "enum": ["customer", "delivery_boy", "admin", "system"]
+        },
+        "liveGpsLat": {
+          "type": "number"
+        },
+        "liveGpsLng": {
+          "type": "number"
+        },
+        "timestamp": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "bookingId",
+        "awbNumber",
+        "customerId",
+        "status",
+        "title",
+        "description",
+        "locationLabel",
+        "updatedByRole",
+        "timestamp"
+      ]
+    },
+    "PickupRequest": {
+      "title": "PickupRequest",
+      "description": "Doorstep pickup dispatch record consumed by Delivery Boy App and Admin Panel.",
+      "type": "object",
+      "properties": {
+        "bookingId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "awbNumber": {
+          "type": "string",
+          "maxLength": 32,
+          "pattern": "^[A-Z0-9\\-]+$"
+        },
+        "customerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "pickupPincode": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 6,
+          "pattern": "^[1-9][0-9]{5}$"
+        },
+        "pickupCity": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "scheduledDate": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "timeSlot": {
+          "type": "string",
+          "maxLength": 50
+        },
+        "doorstepPickup": {
+          "type": "boolean"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["requested", "assigned", "en_route", "picked_up", "cancelled"]
+        },
+        "assignedEmployeeId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "bookingId",
+        "awbNumber",
+        "customerId",
+        "pickupPincode",
+        "pickupCity",
+        "scheduledDate",
+        "timeSlot",
+        "doorstepPickup",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DeliveryAssignment": {
+      "title": "DeliveryAssignment",
+      "description": "Employee pickup/delivery assignment with live GPS location updates.",
+      "type": "object",
+      "properties": {
+        "bookingId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "awbNumber": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "customerId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "employeeId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "employeeName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "employeePhone": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "taskType": {
+          "type": "string",
+          "enum": ["pickup", "delivery"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["assigned", "accepted", "en_route", "completed", "rejected"]
+        },
+        "currentLat": {
+          "type": "number"
+        },
+        "currentLng": {
+          "type": "number"
+        },
+        "gpsUpdatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "bookingId",
+        "awbNumber",
+        "customerId",
+        "employeeId",
+        "employeeName",
+        "taskType",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Payment": {
+      "title": "Payment",
+      "description": "Payment transaction record for online Razorpay or Cash on Delivery bookings.",
+      "type": "object",
+      "properties": {
+        "bookingId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "awbNumber": {
+          "type": "string",
+          "maxLength": 32,
+          "pattern": "^[A-Z0-9\\-]+$"
+        },
+        "customerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "amount": {
+          "type": "number"
+        },
+        "currency": {
+          "type": "string",
+          "enum": ["INR"]
+        },
+        "method": {
+          "type": "string",
+          "enum": ["online", "cod"]
+        },
+        "gateway": {
+          "type": "string",
+          "enum": ["razorpay", "cod"]
+        },
+        "razorpayOrderId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "razorpayPaymentId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "verifiedServerSide": {
+          "type": "boolean"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "paid", "cod_pending", "cod_collected", "refunded", "failed"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "bookingId",
+        "awbNumber",
+        "customerId",
+        "amount",
+        "currency",
+        "method",
+        "gateway",
+        "verifiedServerSide",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ShippingRate": {
+      "title": "ShippingRate",
+      "description": "Admin-configurable courier service and tariff card.",
+      "type": "object",
+      "properties": {
+        "serviceCode": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "serviceName": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "tagline": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "basePrice": {
+          "type": "number"
+        },
+        "perKgRate": {
+          "type": "number"
+        },
+        "perKmRate": {
+          "type": "number"
+        },
+        "volumetricDivisor": {
+          "type": "number"
+        },
+        "gstPercent": {
+          "type": "number"
+        },
+        "codAvailable": {
+          "type": "boolean"
+        },
+        "codFeeFlat": {
+          "type": "number"
+        },
+        "freePickupAvailable": {
+          "type": "boolean"
+        },
+        "estimatedDaysMin": {
+          "type": "integer"
+        },
+        "estimatedDaysMax": {
+          "type": "integer"
+        },
+        "isActive": {
+          "type": "boolean"
+        },
+        "displayOrder": {
+          "type": "integer"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "serviceCode",
+        "serviceName",
+        "basePrice",
+        "perKgRate",
+        "volumetricDivisor",
+        "gstPercent",
+        "isActive",
+        "updatedAt"
+      ]
+    },
+    "ServiceArea": {
+      "title": "ServiceArea",
+      "description": "PIN code serviceability, free pickup eligibility, and COD limits.",
+      "type": "object",
+      "properties": {
+        "pincode": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 6,
+          "pattern": "^[1-9][0-9]{5}$"
+        },
+        "city": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "state": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "zone": {
+          "type": "string",
+          "enum": ["metro", "tier1", "tier2", "rural", "remote"]
+        },
+        "pickupAvailable": {
+          "type": "boolean"
+        },
+        "freeDoorstepPickup": {
+          "type": "boolean"
+        },
+        "deliveryAvailable": {
+          "type": "boolean"
+        },
+        "codAllowed": {
+          "type": "boolean"
+        },
+        "maxCodAmount": {
+          "type": "number"
+        },
+        "branchId": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "isActive": {
+          "type": "boolean"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "pincode",
+        "city",
+        "state",
+        "zone",
+        "pickupAvailable",
+        "freeDoorstepPickup",
+        "deliveryAvailable",
+        "codAllowed",
+        "isActive",
+        "updatedAt"
+      ]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "Customer shipment and payment lifecycle notifications.",
+      "type": "object",
+      "properties": {
+        "customerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "bookingId": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "awbNumber": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "eventType": {
+          "type": "string",
+          "enum": [
+            "booking_confirmed",
+            "pickup_assigned",
+            "pickup_boy_on_the_way",
+            "parcel_picked_up",
+            "reached_hub",
+            "in_transit",
+            "out_for_delivery",
+            "delivered",
+            "payment_successful",
+            "booking_cancelled"
+          ]
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "message": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "isRead": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["customerId", "eventType", "title", "message", "isRead", "createdAt"]
+    },
+    "SupportTicket": {
+      "title": "SupportTicket",
+      "description": "Customer care ticket for shipment or payment complaints and general inquiries.",
+      "type": "object",
+      "properties": {
+        "customerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "bookingId": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "awbNumber": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "category": {
+          "type": "string",
+          "enum": ["shipment_complaint", "payment_complaint", "pickup_issue", "general_inquiry"]
+        },
+        "subject": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 140
+        },
+        "description": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 1500
+        },
+        "contactPhone": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "status": {
+          "type": "string",
+          "enum": ["open", "in_progress", "resolved", "closed"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "customerId",
+        "category",
+        "subject",
+        "description",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Branch": {
+      "title": "Branch",
+      "description": "Regional GramReach Logistics hub or pickup branch.",
+      "type": "object",
+      "properties": {
+        "branchCode": {
+          "type": "string",
+          "maxLength": 24
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "city": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "state": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "pincode": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 6,
+          "pattern": "^[1-9][0-9]{5}$"
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "lat": {
+          "type": "number"
+        },
+        "lng": {
+          "type": "number"
+        },
+        "isActive": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["branchCode", "name", "city", "state", "pincode", "isActive", "createdAt"]
+    },
+    "Employee": {
+      "title": "Employee",
+      "description": "Delivery executive, hub operator, or admin employee record for future Delivery Boy & Admin apps.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fullName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "phone": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "role": {
+          "type": "string",
+          "enum": ["delivery_boy", "branch_manager", "admin"]
+        },
+        "branchId": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "vehicleNumber": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "isActive": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "fullName", "phone", "role", "branchId", "isActive", "createdAt"]
+    },
+    "AppConfig": {
+      "title": "AppConfig",
+      "description": "Admin-configurable support contact details, banners, and FAQs.",
+      "type": "object",
+      "properties": {
+        "supportPhone": {
+          "type": "string",
+          "maxLength": 25
+        },
+        "whatsappNumber": {
+          "type": "string",
+          "maxLength": 25
+        },
+        "supportEmail": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "workingHours": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "flatRatePerKg": {
+          "type": "number"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["supportPhone", "whatsappNumber", "supportEmail", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/customers/{customerId}": {
+      "schema": { "$ref": "#/entities/Customer" },
+      "description": "Private customer profiles strictly accessible to the owning customer or admin."
+    },
+    "/addresses/{addressId}": {
+      "schema": { "$ref": "#/entities/Address" },
+      "description": "Customer saved pickup and delivery addresses."
+    },
+    "/parcels/{parcelId}": {
+      "schema": { "$ref": "#/entities/Parcel" },
+      "description": "Parcel dimensions, weights, fragile flags, and declared value."
+    },
+    "/bookings/{bookingId}": {
+      "schema": { "$ref": "#/entities/Booking" },
+      "description": "Core parcel bookings accessible to owning customer, assigned employee, and admin."
+    },
+    "/shipment_tracking/{trackingId}": {
+      "schema": { "$ref": "#/entities/ShipmentTracking" },
+      "description": "Shipment milestone scan history and live GPS events."
+    },
+    "/pickup_requests/{requestId}": {
+      "schema": { "$ref": "#/entities/PickupRequest" },
+      "description": "Pickup dispatch queue for Delivery Boy App and Admin Panel."
+    },
+    "/delivery_assignments/{assignmentId}": {
+      "schema": { "$ref": "#/entities/DeliveryAssignment" },
+      "description": "Active employee delivery assignments and real-time GPS location."
+    },
+    "/payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/Payment" },
+      "description": "Customer payment and COD settlement records."
+    },
+    "/shipping_rates/{rateId}": {
+      "schema": { "$ref": "#/entities/ShippingRate" },
+      "description": "Admin-configurable shipping services and pricing schedules."
+    },
+    "/service_areas/{pincode}": {
+      "schema": { "$ref": "#/entities/ServiceArea" },
+      "description": "Admin-configurable PIN code serviceability and COD rules."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/Notification" },
+      "description": "Customer shipment and payment lifecycle notifications."
+    },
+    "/support_tickets/{ticketId}": {
+      "schema": { "$ref": "#/entities/SupportTicket" },
+      "description": "Customer care tickets and shipment/payment complaints."
+    },
+    "/branches/{branchId}": {
+      "schema": { "$ref": "#/entities/Branch" },
+      "description": "GramReach Logistics regional hubs and pickup branches."
+    },
+    "/employees/{employeeId}": {
+      "schema": { "$ref": "#/entities/Employee" },
+      "description": "Delivery boys, branch managers, and admins for multi-app ecosystem."
+    },
+    "/app_config/{configId}": {
+      "schema": { "$ref": "#/entities/AppConfig" },
+      "description": "Publicly readable, admin-writable app settings such as customer care contact details."
+    }
+  }
+}

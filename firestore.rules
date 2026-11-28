@@ -1,0 +1,788 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // =========================================================================
+    // GLOBAL SAFETY NET: Default-Deny Catch-All
+    // =========================================================================
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================================
+    // HARDENED GLOBAL PRIMITIVES
+    // =========================================================================
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && (
+        request.auth.token.email_verified == true ||
+        request.auth.token.phone_number != null
+      );
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // Token-only admin check safe for allow list blocks (zero get/exists reads)
+    function isAdminByToken() {
+      return isSignedIn() &&
+        request.auth.token.email_verified == true &&
+        request.auth.token.email == 'shopykarttt@gmail.com';
+    }
+
+    // Full admin check for single-document get/create/update/delete operations
+    function isAdmin() {
+      return isAdminByToken() || (
+        isVerifiedUser() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isActiveEmployee() {
+      return isVerifiedUser() &&
+        exists(/databases/$(database)/documents/employees/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/employees/$(request.auth.uid)).data.isActive == true;
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isOptionalString(data, field, maxLen) {
+      return !(field in data) || data[field] == null || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isValidPincode(pin) {
+      return pin is string && pin.size() == 6 && pin.matches('^[1-9][0-9]{5}$');
+    }
+
+    function isValidPhone(phone) {
+      return phone is string && phone.size() >= 10 && phone.size() <= 20 && phone.matches('^\\+?[0-9]{10,15}$');
+    }
+
+    // =========================================================================
+    // ENTITY VALIDATION BLUEPRINTS (Anti-Update-Gap Helpers)
+    // =========================================================================
+
+    function isValidCustomer(data) {
+      return data.keys().hasAll(['uid', 'fullName', 'mobile', 'role', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'uid', 'fullName', 'mobile', 'email', 'photoUrl', 'role',
+          'fcmToken', 'notificationsEnabled', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.uid) &&
+        isValidString(data.fullName, 2, 100) &&
+        (data.mobile == '' || isValidPhone(data.mobile)) &&
+        isOptionalString(data, 'email', 160) &&
+        isOptionalString(data, 'photoUrl', 500) &&
+        data.role == 'customer' &&
+        isOptionalString(data, 'fcmToken', 512) &&
+        (!('notificationsEnabled' in data) || data.notificationsEnabled is bool) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAddress(data) {
+      return data.keys().hasAll([
+          'customerId', 'addressType', 'label', 'contactName', 'mobile',
+          'houseFlat', 'streetArea', 'city', 'state', 'pincode', 'isDefault',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'customerId', 'addressType', 'label', 'contactName', 'mobile',
+          'houseFlat', 'streetArea', 'landmark', 'city', 'state', 'pincode',
+          'instructions', 'lat', 'lng', 'isDefault', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.customerId) &&
+        data.addressType in ['pickup', 'delivery', 'both'] &&
+        isValidString(data.label, 1, 40) &&
+        isValidString(data.contactName, 2, 100) &&
+        isValidPhone(data.mobile) &&
+        isValidString(data.houseFlat, 1, 120) &&
+        isValidString(data.streetArea, 2, 200) &&
+        isOptionalString(data, 'landmark', 150) &&
+        isValidString(data.city, 2, 80) &&
+        isValidString(data.state, 2, 80) &&
+        isValidPincode(data.pincode) &&
+        isOptionalString(data, 'instructions', 300) &&
+        (!('lat' in data) || data.lat == null || (data.lat is number && data.lat >= -90 && data.lat <= 90)) &&
+        (!('lng' in data) || data.lng == null || (data.lng is number && data.lng >= -180 && data.lng <= 180)) &&
+        data.isDefault is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidParcel(data) {
+      return data.keys().hasAll([
+          'customerId', 'bookingId', 'parcelType', 'actualWeightKg',
+          'lengthCm', 'widthCm', 'heightCm', 'volumetricWeightKg',
+          'chargeableWeightKg', 'packageCount', 'isFragile', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'customerId', 'bookingId', 'parcelType', 'description',
+          'actualWeightKg', 'lengthCm', 'widthCm', 'heightCm',
+          'volumetricWeightKg', 'chargeableWeightKg', 'packageCount',
+          'isFragile', 'declaredValue', 'photoUrl', 'createdAt'
+        ]) &&
+        isValidId(data.customerId) &&
+        isValidId(data.bookingId) &&
+        isValidString(data.parcelType, 2, 60) &&
+        isOptionalString(data, 'description', 300) &&
+        data.actualWeightKg is number && data.actualWeightKg > 0 && data.actualWeightKg <= 5000 &&
+        data.lengthCm is number && data.lengthCm > 0 && data.lengthCm <= 300 &&
+        data.widthCm is number && data.widthCm > 0 && data.widthCm <= 300 &&
+        data.heightCm is number && data.heightCm > 0 && data.heightCm <= 300 &&
+        data.volumetricWeightKg is number && data.volumetricWeightKg >= 0 && data.volumetricWeightKg <= 5000 &&
+        data.chargeableWeightKg is number && data.chargeableWeightKg > 0 && data.chargeableWeightKg <= 5000 &&
+        data.packageCount is int && data.packageCount >= 1 && data.packageCount <= 50 &&
+        data.isFragile is bool &&
+        (!('declaredValue' in data) || data.declaredValue == null || (data.declaredValue is number && data.declaredValue >= 0 && data.declaredValue <= 500000)) &&
+        isOptionalString(data, 'photoUrl', 500) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidBooking(data) {
+      return data.keys().hasAll([
+          'bookingId', 'awbNumber', 'idempotencyKey', 'customerId',
+          'serviceCode', 'serviceName', 'pickupAddress', 'deliveryAddress',
+          'parcelSummary', 'pricing', 'pickupSchedule', 'paymentMethod',
+          'paymentStatus', 'status', 'estimatedDeliveryDate', 'sourceApp',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'bookingId', 'awbNumber', 'idempotencyKey', 'customerId',
+          'serviceCode', 'serviceName', 'pickupAddress', 'deliveryAddress',
+          'parcelSummary', 'pricing', 'pickupSchedule', 'paymentMethod',
+          'paymentStatus', 'paymentId', 'status', 'assignedEmployeeId',
+          'assignedEmployeeName', 'assignedEmployeePhone', 'estimatedDeliveryDate',
+          'sourceApp', 'cancellationReason', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.bookingId) &&
+        isValidString(data.awbNumber, 6, 32) &&
+        data.awbNumber.matches('^[A-Z0-9\\-]+$') &&
+        isValidId(data.idempotencyKey) &&
+        isValidId(data.customerId) &&
+        isValidString(data.serviceCode, 2, 40) &&
+        isValidString(data.serviceName, 2, 80) &&
+        data.pickupAddress is map &&
+        data.deliveryAddress is map &&
+        data.parcelSummary is map &&
+        data.pricing is map &&
+        data.pickupSchedule is map &&
+        data.paymentMethod in ['online', 'cod'] &&
+        data.paymentStatus in ['pending', 'paid', 'cod_pending', 'cod_collected', 'refunded', 'failed'] &&
+        isOptionalString(data, 'paymentId', 128) &&
+        data.status in [
+          'booking_confirmed', 'pickup_assigned', 'pickup_boy_on_the_way',
+          'parcel_picked_up', 'reached_origin_hub', 'in_transit',
+          'reached_destination_hub', 'out_for_delivery', 'delivered', 'cancelled'
+        ] &&
+        isOptionalString(data, 'assignedEmployeeId', 128) &&
+        isOptionalString(data, 'assignedEmployeeName', 100) &&
+        isOptionalString(data, 'assignedEmployeePhone', 20) &&
+        isValidString(data.estimatedDeliveryDate, 4, 40) &&
+        data.sourceApp in ['customer_app', 'merchant_app'] &&
+        isOptionalString(data, 'cancellationReason', 250) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidTrackingEvent(data) {
+      return data.keys().hasAll([
+          'bookingId', 'awbNumber', 'customerId', 'status', 'title',
+          'description', 'locationLabel', 'updatedByRole', 'timestamp'
+        ]) &&
+        data.keys().hasOnly([
+          'bookingId', 'awbNumber', 'customerId', 'status', 'title',
+          'description', 'locationLabel', 'updatedByRole',
+          'liveGpsLat', 'liveGpsLng', 'timestamp'
+        ]) &&
+        isValidId(data.bookingId) &&
+        isValidString(data.awbNumber, 6, 32) &&
+        data.awbNumber.matches('^[A-Z0-9\\-]+$') &&
+        isValidId(data.customerId) &&
+        data.status in [
+          'booking_confirmed', 'pickup_assigned', 'pickup_boy_on_the_way',
+          'parcel_picked_up', 'reached_origin_hub', 'in_transit',
+          'reached_destination_hub', 'out_for_delivery', 'delivered', 'cancelled'
+        ] &&
+        isValidString(data.title, 2, 100) &&
+        isValidString(data.description, 2, 300) &&
+        isValidString(data.locationLabel, 2, 150) &&
+        data.updatedByRole in ['customer', 'delivery_boy', 'admin', 'system'] &&
+        (!('liveGpsLat' in data) || data.liveGpsLat == null || (data.liveGpsLat is number && data.liveGpsLat >= -90 && data.liveGpsLat <= 90)) &&
+        (!('liveGpsLng' in data) || data.liveGpsLng == null || (data.liveGpsLng is number && data.liveGpsLng >= -180 && data.liveGpsLng <= 180)) &&
+        data.timestamp is timestamp;
+    }
+
+    function isValidPickupRequest(data) {
+      return data.keys().hasAll([
+          'bookingId', 'awbNumber', 'customerId', 'pickupPincode', 'pickupCity',
+          'scheduledDate', 'timeSlot', 'doorstepPickup', 'status',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'bookingId', 'awbNumber', 'customerId', 'pickupPincode', 'pickupCity',
+          'scheduledDate', 'timeSlot', 'doorstepPickup', 'status',
+          'assignedEmployeeId', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.bookingId) &&
+        isValidString(data.awbNumber, 6, 32) &&
+        isValidId(data.customerId) &&
+        isValidPincode(data.pickupPincode) &&
+        isValidString(data.pickupCity, 2, 80) &&
+        isValidString(data.scheduledDate, 4, 30) &&
+        isValidString(data.timeSlot, 4, 50) &&
+        data.doorstepPickup is bool &&
+        data.status in ['requested', 'assigned', 'en_route', 'picked_up', 'cancelled'] &&
+        isOptionalString(data, 'assignedEmployeeId', 128) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidDeliveryAssignment(data) {
+      return data.keys().hasAll([
+          'bookingId', 'awbNumber', 'customerId', 'employeeId', 'employeeName',
+          'taskType', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'bookingId', 'awbNumber', 'customerId', 'employeeId', 'employeeName',
+          'employeePhone', 'taskType', 'status', 'currentLat', 'currentLng',
+          'gpsUpdatedAt', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.bookingId) &&
+        isValidString(data.awbNumber, 6, 32) &&
+        isValidId(data.customerId) &&
+        isValidId(data.employeeId) &&
+        isValidString(data.employeeName, 2, 100) &&
+        isOptionalString(data, 'employeePhone', 20) &&
+        data.taskType in ['pickup', 'delivery'] &&
+        data.status in ['assigned', 'accepted', 'en_route', 'completed', 'rejected'] &&
+        (!('currentLat' in data) || data.currentLat == null || (data.currentLat is number && data.currentLat >= -90 && data.currentLat <= 90)) &&
+        (!('currentLng' in data) || data.currentLng == null || (data.currentLng is number && data.currentLng >= -180 && data.currentLng <= 180)) &&
+        (!('gpsUpdatedAt' in data) || data.gpsUpdatedAt == null || data.gpsUpdatedAt is timestamp) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPayment(data) {
+      return data.keys().hasAll([
+          'bookingId', 'awbNumber', 'customerId', 'amount', 'currency',
+          'method', 'gateway', 'verifiedServerSide', 'status',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'bookingId', 'awbNumber', 'customerId', 'amount', 'currency',
+          'method', 'gateway', 'razorpayOrderId', 'razorpayPaymentId',
+          'verifiedServerSide', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.bookingId) &&
+        isValidString(data.awbNumber, 6, 32) &&
+        isValidId(data.customerId) &&
+        data.amount is number && data.amount > 0 && data.amount <= 500000 &&
+        data.currency == 'INR' &&
+        data.method in ['online', 'cod'] &&
+        data.gateway in ['razorpay', 'cod'] &&
+        isOptionalString(data, 'razorpayOrderId', 128) &&
+        isOptionalString(data, 'razorpayPaymentId', 128) &&
+        data.verifiedServerSide is bool &&
+        data.status in ['pending', 'paid', 'cod_pending', 'cod_collected', 'refunded', 'failed'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['customerId', 'eventType', 'title', 'message', 'isRead', 'createdAt']) &&
+        data.keys().hasOnly(['customerId', 'bookingId', 'awbNumber', 'eventType', 'title', 'message', 'isRead', 'createdAt']) &&
+        isValidId(data.customerId) &&
+        isOptionalString(data, 'bookingId', 64) &&
+        isOptionalString(data, 'awbNumber', 32) &&
+        data.eventType in [
+          'booking_confirmed', 'pickup_assigned', 'pickup_boy_on_the_way',
+          'parcel_picked_up', 'reached_hub', 'in_transit', 'out_for_delivery',
+          'delivered', 'payment_successful', 'booking_cancelled'
+        ] &&
+        isValidString(data.title, 2, 120) &&
+        isValidString(data.message, 2, 400) &&
+        data.isRead is bool &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidSupportTicket(data) {
+      return data.keys().hasAll(['customerId', 'category', 'subject', 'description', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'customerId', 'bookingId', 'awbNumber', 'category', 'subject',
+          'description', 'contactPhone', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.customerId) &&
+        isOptionalString(data, 'bookingId', 64) &&
+        isOptionalString(data, 'awbNumber', 32) &&
+        data.category in ['shipment_complaint', 'payment_complaint', 'pickup_issue', 'general_inquiry'] &&
+        isValidString(data.subject, 3, 140) &&
+        isValidString(data.description, 10, 1500) &&
+        isOptionalString(data, 'contactPhone', 20) &&
+        data.status in ['open', 'in_progress', 'resolved', 'closed'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidShippingRate(data) {
+      return data.keys().hasAll([
+          'serviceCode', 'serviceName', 'basePrice', 'perKgRate',
+          'volumetricDivisor', 'gstPercent', 'isActive', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'serviceCode', 'serviceName', 'tagline', 'description', 'basePrice',
+          'perKgRate', 'perKmRate', 'volumetricDivisor', 'gstPercent',
+          'codAvailable', 'codFeeFlat', 'freePickupAvailable',
+          'estimatedDaysMin', 'estimatedDaysMax', 'isActive', 'displayOrder', 'updatedAt'
+        ]) &&
+        isValidString(data.serviceCode, 2, 40) &&
+        isValidString(data.serviceName, 2, 80) &&
+        isOptionalString(data, 'tagline', 120) &&
+        isOptionalString(data, 'description', 300) &&
+        data.basePrice is number && data.basePrice >= 0 &&
+        data.perKgRate is number && data.perKgRate >= 0 &&
+        data.volumetricDivisor is number && data.volumetricDivisor > 0 &&
+        data.gstPercent is number && data.gstPercent >= 0 && data.gstPercent <= 50 &&
+        data.isActive is bool &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidServiceArea(data) {
+      return data.keys().hasAll([
+          'pincode', 'city', 'state', 'zone', 'pickupAvailable',
+          'freeDoorstepPickup', 'deliveryAvailable', 'codAllowed', 'isActive', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'pincode', 'city', 'state', 'zone', 'pickupAvailable',
+          'freeDoorstepPickup', 'deliveryAvailable', 'codAllowed',
+          'maxCodAmount', 'branchId', 'isActive', 'updatedAt'
+        ]) &&
+        isValidPincode(data.pincode) &&
+        isValidString(data.city, 2, 80) &&
+        isValidString(data.state, 2, 80) &&
+        data.zone in ['metro', 'tier1', 'tier2', 'rural', 'remote'] &&
+        data.pickupAvailable is bool &&
+        data.freeDoorstepPickup is bool &&
+        data.deliveryAvailable is bool &&
+        data.codAllowed is bool &&
+        data.isActive is bool &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidBranch(data) {
+      return data.keys().hasAll(['branchCode', 'name', 'city', 'state', 'pincode', 'isActive', 'createdAt']) &&
+        data.keys().hasOnly(['branchCode', 'name', 'city', 'state', 'pincode', 'phone', 'lat', 'lng', 'isActive', 'createdAt']) &&
+        isValidString(data.branchCode, 2, 24) &&
+        isValidString(data.name, 2, 120) &&
+        isValidString(data.city, 2, 80) &&
+        isValidString(data.state, 2, 80) &&
+        isValidPincode(data.pincode) &&
+        isOptionalString(data, 'phone', 20) &&
+        data.isActive is bool &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidEmployee(data) {
+      return data.keys().hasAll(['uid', 'fullName', 'phone', 'role', 'branchId', 'isActive', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'fullName', 'phone', 'role', 'branchId', 'vehicleNumber', 'isActive', 'createdAt']) &&
+        isValidId(data.uid) &&
+        isValidString(data.fullName, 2, 100) &&
+        isValidPhone(data.phone) &&
+        data.role in ['delivery_boy', 'branch_manager', 'admin'] &&
+        isValidString(data.branchId, 1, 64) &&
+        isOptionalString(data, 'vehicleNumber', 32) &&
+        data.isActive is bool &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidAppConfig(data) {
+      return data.keys().hasAll(['supportPhone', 'whatsappNumber', 'supportEmail', 'updatedAt']) &&
+        data.keys().hasOnly(['supportPhone', 'whatsappNumber', 'supportEmail', 'workingHours', 'flatRatePerKg', 'updatedAt']) &&
+        isValidString(data.supportPhone, 6, 25) &&
+        isValidString(data.whatsappNumber, 6, 25) &&
+        isValidString(data.supportEmail, 5, 160) &&
+        isOptionalString(data, 'workingHours', 120) &&
+        (!('flatRatePerKg' in data) || (data.flatRatePerKg is number && data.flatRatePerKg > 0 && data.flatRatePerKg <= 10000)) &&
+        data.updatedAt is timestamp;
+    }
+
+    // =========================================================================
+    // 1. CUSTOMERS (Strict PII Isolation)
+    // =========================================================================
+    match /customers/{customerId} {
+      allow get: if isSignedIn() && isValidId(customerId) && (isOwner(customerId) || isAdmin());
+      allow list: if isAdminByToken();
+      allow create: if isVerifiedUser() &&
+        isValidId(customerId) &&
+        isOwner(customerId) &&
+        isValidCustomer(incoming()) &&
+        incoming().uid == customerId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() &&
+        isValidId(customerId) &&
+        isValidCustomer(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().role == existing().role &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (isOwner(customerId) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'fullName', 'mobile', 'email', 'photoUrl', 'fcmToken', 'notificationsEnabled', 'updatedAt'
+            ]))
+        );
+      allow delete: if isAdmin() && isValidId(customerId);
+    }
+
+    // =========================================================================
+    // 2. SAVED ADDRESSES (Customer-Owned PII)
+    // =========================================================================
+    match /addresses/{addressId} {
+      allow get: if isSignedIn() && isValidId(addressId) && (existing().customerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().customerId == request.auth.uid || isAdminByToken());
+      allow create: if isVerifiedUser() &&
+        isValidId(addressId) &&
+        isValidAddress(incoming()) &&
+        incoming().customerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() &&
+        isValidId(addressId) &&
+        isValidAddress(incoming()) &&
+        incoming().customerId == existing().customerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (existing().customerId == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'addressType', 'label', 'contactName', 'mobile', 'houseFlat', 'streetArea',
+              'landmark', 'city', 'state', 'pincode', 'instructions', 'lat', 'lng', 'isDefault', 'updatedAt'
+            ]))
+        );
+      allow delete: if isVerifiedUser() && isValidId(addressId) && (existing().customerId == request.auth.uid || isAdmin());
+    }
+
+    // =========================================================================
+    // 3. PARCELS (Tied to Customer & Booking)
+    // =========================================================================
+    match /parcels/{parcelId} {
+      allow get: if isSignedIn() && isValidId(parcelId) && (existing().customerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().customerId == request.auth.uid || isAdminByToken());
+      allow create: if isVerifiedUser() &&
+        isValidId(parcelId) &&
+        isValidParcel(incoming()) &&
+        incoming().customerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        existsAfter(/databases/$(database)/documents/bookings/$(incoming().bookingId));
+      allow update: if isAdmin() && isValidId(parcelId) && isValidParcel(incoming());
+      allow delete: if isAdmin() && isValidId(parcelId);
+    }
+
+    // =========================================================================
+    // 4. BOOKINGS (Core Multi-App Record with Terminal State Locking)
+    // =========================================================================
+    match /bookings/{bookingId} {
+      allow get: if isSignedIn() && isValidId(bookingId) && (
+        existing().customerId == request.auth.uid ||
+        existing().assignedEmployeeId == request.auth.uid ||
+        isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        existing().customerId == request.auth.uid ||
+        existing().assignedEmployeeId == request.auth.uid ||
+        isAdminByToken()
+      );
+      allow create: if isVerifiedUser() &&
+        isValidId(bookingId) &&
+        isValidBooking(incoming()) &&
+        incoming().bookingId == bookingId &&
+        incoming().customerId == request.auth.uid &&
+        incoming().status == 'booking_confirmed' &&
+        incoming().sourceApp in ['customer_app', 'merchant_app'] &&
+        ((incoming().paymentMethod == 'cod' && incoming().paymentStatus == 'cod_pending') ||
+         (incoming().paymentMethod == 'online' && incoming().paymentStatus == 'paid')) &&
+        !('assignedEmployeeId' in incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() &&
+        isValidId(bookingId) &&
+        isValidBooking(incoming()) &&
+        incoming().bookingId == existing().bookingId &&
+        incoming().awbNumber == existing().awbNumber &&
+        incoming().idempotencyKey == existing().idempotencyKey &&
+        incoming().customerId == existing().customerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          // Customer Action: Cancel own booking ONLY before parcel is picked up (terminal-locked otherwise)
+          (existing().customerId == request.auth.uid &&
+            existing().status in ['booking_confirmed', 'pickup_assigned'] &&
+            incoming().status == 'cancelled' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'cancellationReason', 'updatedAt'])) ||
+          // Future Delivery Boy App Action: Advance status on assigned active booking
+          (existing().assignedEmployeeId == request.auth.uid &&
+            !(existing().status in ['delivered', 'cancelled']) &&
+            isActiveEmployee() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'paymentStatus', 'updatedAt']))
+        );
+      allow delete: if isAdmin() && isValidId(bookingId);
+    }
+
+    // =========================================================================
+    // 5. SHIPMENT TRACKING (Real-Time Milestones & Authenticated Employee GPS)
+    // =========================================================================
+    match /shipment_tracking/{trackingId} {
+      allow get: if isSignedIn() && isValidId(trackingId) && (existing().customerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().customerId == request.auth.uid || isAdminByToken());
+      allow create: if isVerifiedUser() &&
+        isValidId(trackingId) &&
+        isValidTrackingEvent(incoming()) &&
+        incoming().timestamp == request.time && (
+          isAdmin() ||
+          // Customer may only create initial 'booking_confirmed' or 'cancelled' event without live GPS
+          (incoming().customerId == request.auth.uid &&
+            incoming().updatedByRole == 'customer' &&
+            incoming().status in ['booking_confirmed', 'cancelled'] &&
+            !('liveGpsLat' in incoming()) &&
+            !('liveGpsLng' in incoming()) &&
+            existsAfter(/databases/$(database)/documents/bookings/$(incoming().bookingId))) ||
+          // Future Delivery Boy App may push genuine GPS scan events for assigned booking
+          (incoming().updatedByRole == 'delivery_boy' &&
+            isActiveEmployee() &&
+            get(/databases/$(database)/documents/bookings/$(incoming().bookingId)).data.assignedEmployeeId == request.auth.uid)
+        );
+      allow update, delete: if isAdmin() && isValidId(trackingId);
+    }
+
+    // =========================================================================
+    // 6. PICKUP REQUESTS (Dispatch Queue for Delivery Boy App)
+    // =========================================================================
+    match /pickup_requests/{requestId} {
+      allow get: if isSignedIn() && isValidId(requestId) && (
+        existing().customerId == request.auth.uid ||
+        existing().assignedEmployeeId == request.auth.uid ||
+        isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        existing().customerId == request.auth.uid ||
+        existing().assignedEmployeeId == request.auth.uid ||
+        isAdminByToken()
+      );
+      allow create: if isVerifiedUser() &&
+        isValidId(requestId) &&
+        isValidPickupRequest(incoming()) &&
+        incoming().customerId == request.auth.uid &&
+        incoming().status == 'requested' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        existsAfter(/databases/$(database)/documents/bookings/$(incoming().bookingId));
+      allow update: if isVerifiedUser() &&
+        isValidId(requestId) &&
+        isValidPickupRequest(incoming()) &&
+        incoming().bookingId == existing().bookingId &&
+        incoming().customerId == existing().customerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (existing().assignedEmployeeId == request.auth.uid &&
+            isActiveEmployee() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+          (existing().customerId == request.auth.uid &&
+            existing().status in ['requested', 'assigned'] &&
+            incoming().status == 'cancelled' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+        );
+      allow delete: if isAdmin() && isValidId(requestId);
+    }
+
+    // =========================================================================
+    // 7. DELIVERY ASSIGNMENTS (Live GPS Stream — Strictly Employee/Admin Write)
+    // =========================================================================
+    match /delivery_assignments/{assignmentId} {
+      allow get: if isSignedIn() && isValidId(assignmentId) && (
+        existing().customerId == request.auth.uid ||
+        existing().employeeId == request.auth.uid ||
+        isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        existing().customerId == request.auth.uid ||
+        existing().employeeId == request.auth.uid ||
+        isAdminByToken()
+      );
+      allow create: if isAdmin() &&
+        isValidId(assignmentId) &&
+        isValidDeliveryAssignment(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() &&
+        isValidId(assignmentId) &&
+        isValidDeliveryAssignment(incoming()) &&
+        incoming().bookingId == existing().bookingId &&
+        incoming().customerId == existing().customerId &&
+        incoming().employeeId == existing().employeeId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (existing().employeeId == request.auth.uid &&
+            existing().status != 'completed' &&
+            isActiveEmployee() &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'currentLat', 'currentLng', 'gpsUpdatedAt', 'updatedAt'
+            ]))
+        );
+      allow delete: if isAdmin() && isValidId(assignmentId);
+    }
+
+    // =========================================================================
+    // 8. PAYMENTS (Immutable Customer Transaction Ledger)
+    // =========================================================================
+    match /payments/{paymentId} {
+      allow get: if isSignedIn() && isValidId(paymentId) && (existing().customerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().customerId == request.auth.uid || isAdminByToken());
+      allow create: if isVerifiedUser() &&
+        isValidId(paymentId) &&
+        isValidPayment(incoming()) &&
+        incoming().customerId == request.auth.uid &&
+        ((incoming().method == 'cod' && incoming().gateway == 'cod' && incoming().status == 'cod_pending') ||
+         (incoming().method == 'online' && incoming().gateway == 'razorpay' && incoming().status == 'paid' && incoming().verifiedServerSide == true)) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        existsAfter(/databases/$(database)/documents/bookings/$(incoming().bookingId));
+      allow update: if isAdmin() && isValidId(paymentId) && isValidPayment(incoming()) && incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(paymentId);
+    }
+
+    // =========================================================================
+    // 9. NOTIFICATIONS (Customer Inbox)
+    // =========================================================================
+    match /notifications/{notificationId} {
+      allow get: if isSignedIn() && isValidId(notificationId) && (existing().customerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().customerId == request.auth.uid || isAdminByToken());
+      allow create: if isVerifiedUser() &&
+        isValidId(notificationId) &&
+        isValidNotification(incoming()) &&
+        incoming().createdAt == request.time && (
+          isAdmin() ||
+          (isActiveEmployee() && incoming().isRead == false) ||
+          (incoming().customerId == request.auth.uid &&
+            incoming().eventType in ['booking_confirmed', 'payment_successful', 'booking_cancelled'] &&
+            incoming().isRead == false)
+        );
+      allow update: if isVerifiedUser() &&
+        isValidId(notificationId) &&
+        isValidNotification(incoming()) &&
+        incoming().customerId == existing().customerId &&
+        incoming().createdAt == existing().createdAt && (
+          isAdmin() ||
+          (existing().customerId == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['isRead']))
+        );
+      allow delete: if isVerifiedUser() && isValidId(notificationId) && (existing().customerId == request.auth.uid || isAdmin());
+    }
+
+    // =========================================================================
+    // 10. SUPPORT TICKETS (Customer Complaints & Care)
+    // =========================================================================
+    match /support_tickets/{ticketId} {
+      allow get: if isSignedIn() && isValidId(ticketId) && (existing().customerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().customerId == request.auth.uid || isAdminByToken());
+      allow create: if isVerifiedUser() &&
+        isValidId(ticketId) &&
+        isValidSupportTicket(incoming()) &&
+        incoming().customerId == request.auth.uid &&
+        incoming().status == 'open' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() &&
+        isValidId(ticketId) &&
+        isValidSupportTicket(incoming()) &&
+        incoming().customerId == existing().customerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (existing().customerId == request.auth.uid &&
+            existing().status != 'closed' &&
+            incoming().status == 'closed' &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+        );
+      allow delete: if isAdmin() && isValidId(ticketId);
+    }
+
+    // =========================================================================
+    // 11–14. PUBLIC READ-ONLY CATALOG / ADMIN-MANAGED COLLECTIONS
+    // =========================================================================
+    match /shipping_rates/{rateId} {
+      allow get: if isValidId(rateId);
+      allow list: if existing().isActive == true || isAdminByToken();
+      allow create: if isAdmin() && isValidId(rateId) && isValidShippingRate(incoming()) && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(rateId) && isValidShippingRate(incoming()) && incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(rateId);
+    }
+
+    match /service_areas/{pincode} {
+      allow get: if isValidPincode(pincode);
+      allow list: if existing().isActive == true || isAdminByToken();
+      allow create: if isAdmin() && isValidPincode(pincode) && isValidServiceArea(incoming()) && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidPincode(pincode) && isValidServiceArea(incoming()) && incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidPincode(pincode);
+    }
+
+    match /branches/{branchId} {
+      allow get: if isValidId(branchId);
+      allow list: if existing().isActive == true || isAdminByToken();
+      allow create: if isAdmin() && isValidId(branchId) && isValidBranch(incoming()) && incoming().createdAt == request.time;
+      allow update: if isAdmin() && isValidId(branchId) && isValidBranch(incoming());
+      allow delete: if isAdmin() && isValidId(branchId);
+    }
+
+    match /app_config/{configId} {
+      allow get: if isValidId(configId);
+      allow list: if false;
+      allow create: if isAdmin() && isValidId(configId) && isValidAppConfig(incoming()) && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(configId) && isValidAppConfig(incoming()) && incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && isValidId(configId);
+    }
+
+    // =========================================================================
+    // 15. EMPLOYEES & ADMINS (Strictly Restricted)
+    // =========================================================================
+    match /employees/{employeeId} {
+      allow get: if isSignedIn() && isValidId(employeeId) && (isOwner(employeeId) || isAdmin());
+      allow list: if isAdminByToken();
+      allow create: if isAdmin() && isValidId(employeeId) && isValidEmployee(incoming()) && incoming().createdAt == request.time;
+      allow update: if isAdmin() && isValidId(employeeId) && isValidEmployee(incoming());
+      allow delete: if isAdmin() && isValidId(employeeId);
+    }
+
+    match /admins/{adminId} {
+      allow get: if isSignedIn() && isValidId(adminId) && (isOwner(adminId) || isAdmin());
+      allow list: if isAdminByToken();
+      allow create, update, delete: if isAdmin() && isValidId(adminId);
+    }
+
+    // Startup connection check document
+    match /test/connection {
+      allow get: if true;
+    }
+  }
+}
