@@ -4,7 +4,6 @@ import {
   AlertCircle,
   ArrowLeft,
   ArrowRight,
-  Calendar,
   Calculator,
   CheckCircle2,
   CreditCard,
@@ -60,31 +59,9 @@ const STEPS = [
   { num: 2, label: 'Delivery' },
   { num: 3, label: 'Parcel' },
   { num: 4, label: 'Price' },
-  { num: 5, label: 'Schedule' },
-  { num: 6, label: 'Payment' },
-  { num: 7, label: 'Confirmed' },
+  { num: 5, label: 'Payment' },
+  { num: 6, label: 'Confirmed' },
 ];
-
-function getNextSevenDays(): Array<{ iso: string; dayShort: string; dateNum: string; fullLabel: string }> {
-  const list = [];
-  for (let i = 0; i < 7; i++) {
-    const d = new Date();
-    d.setDate(d.getDate() + i);
-    const iso = d.toISOString().slice(0, 10);
-    list.push({
-      iso,
-      dayShort: i === 0 ? 'Today' : d.toLocaleDateString('en-IN', { weekday: 'short' }),
-      dateNum: d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }),
-      fullLabel: d.toLocaleDateString('en-IN', {
-        weekday: 'short',
-        day: 'numeric',
-        month: 'short',
-        year: 'numeric',
-      }),
-    });
-  }
-  return list;
-}
 
 declare global {
   interface Window {
@@ -169,22 +146,15 @@ export function BookParcelFlow() {
   );
   const [distanceKm, setDistanceKm] = useState<number>(0);
 
-  // Step 5: Pickup Schedule
-  const nextDays = useMemo(() => getNextSevenDays(), []);
-  const [scheduledDate, setScheduledDate] = useState(nextDays[0].fullLabel);
-  const [timeSlot, setTimeSlot] = useState(
-    publicConfig?.support.pickupTimeSlots?.[0]?.label || '09:00 AM – 12:00 PM'
-  );
-  const [doorstepPickup, setDoorstepPickup] = useState(true);
-
-  // Step 6: Payment
+  // Step 5: Payment
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cod');
   const [idempotencyKey, setIdempotencyKey] = useState(
     () => `idem_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`
   );
 
-  // Step 7: Confirmed Booking
+  // Step 6: Confirmed Booking
   const [confirmedBooking, setConfirmedBooking] = useState<BookingRecord | null>(null);
+  const [downloadingReceipt, setDownloadingReceipt] = useState(false);
 
   // Sync customer name/phone into pickup default when profile loads
   useEffect(() => {
@@ -264,7 +234,6 @@ export function BookParcelFlow() {
           lat: prev.lat ?? res.region.lat,
           lng: prev.lng ?? res.region.lng,
         }));
-        setDoorstepPickup(res.region.pickupAvailable);
       })
       .catch(() => {
         if (!cancelled) setPickupPinInfo(null);
@@ -480,14 +449,6 @@ export function BookParcelFlow() {
       setStep(5);
       return;
     }
-
-    if (step === 5) {
-      if (!scheduledDate || !timeSlot) {
-        return setError('Please choose a pickup date and time slot.');
-      }
-      setStep(6);
-      return;
-    }
   };
 
   const persistConfirmedBooking = async (
@@ -562,10 +523,16 @@ export function BookParcelFlow() {
       totalAmount: prepared.quote.totalPayable,
     };
 
+    const todayLabel = new Date().toLocaleDateString('en-IN', {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+    });
+
     const pickupSchedule = {
-      scheduledDate,
-      timeSlot,
-      doorstepPickup,
+      scheduledDate: todayLabel,
+      timeSlot: 'Standard Pickup',
+      doorstepPickup: true,
       pickupInstructions: pickup.instructions || '',
     };
 
@@ -647,8 +614,8 @@ export function BookParcelFlow() {
       sourceApp: 'customer_app',
     });
 
-    setStep(7);
-    showToast(`Booking ${prepared.awbNumber} confirmed!`, 'success');
+    setStep(6);
+    showToast(`Booking ${prepared.awbNumber} confirmed! You can download your receipt now.`, 'success');
   };
 
   const handleConfirmAndPay = async () => {
@@ -775,14 +742,14 @@ export function BookParcelFlow() {
       {/* Header & Stepper */}
       <div>
         <h1 className="font-display text-2xl font-extrabold text-[#0F1F18]">
-          {step === 7 ? 'Booking Confirmed' : 'Book a Parcel'}
+          {step === 6 ? 'Booking Confirmed' : 'Book a Parcel'}
         </h1>
         <p className="mt-1 text-xs text-[#52685D]">
-          Step {step} of 7 · {STEPS[step - 1].label}
+          Step {step} of 6 · {STEPS[step - 1].label}
         </p>
 
-        {/* Clean 7-Step Progress Rail */}
-        <div className="mt-4 grid grid-cols-7 gap-1.5">
+        {/* Clean 6-Step Progress Rail */}
+        <div className="mt-4 grid grid-cols-6 gap-1.5">
           {STEPS.map((s) => {
             const active = s.num === step;
             const done = s.num < step;
@@ -807,7 +774,7 @@ export function BookParcelFlow() {
       </div>
 
       {/* Active Flat-Rate Summary Strip (shows transferred calculator weight & live charge) */}
-      {step < 7 && numericActualWeight > 0 && (
+      {step < 6 && numericActualWeight > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#B7E4C7] bg-[#ECFDF5] px-4 py-3 text-xs sm:px-5">
           <div className="flex items-center gap-2.5">
             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#064E3B] text-white">
@@ -1495,117 +1462,16 @@ export function BookParcelFlow() {
       )}
 
       {/* =================================================================== */}
-      {/* STEP 5: PICKUP SCHEDULE                                             */}
+      {/* STEP 5: PAYMENT                                                     */}
       {/* =================================================================== */}
-      {step === 5 && (
-        <div className="space-y-6 rounded-3xl border border-[#E2EAE5] bg-white p-5 sm:p-7">
-          <div>
-            <h2 className="font-display text-lg font-bold text-[#0F1F18]">
-              Step 5: Schedule Pickup
-            </h2>
-            <p className="text-xs text-[#52685D]">
-              Choose when our executive should arrive at {pickup.city} ({pickup.pincode}).
-            </p>
-          </div>
-
-          {/* Horizontal 7-Day Date Selector */}
-          <div>
-            <p className="mb-2.5 flex items-center gap-1.5 text-xs font-semibold text-[#23382E]">
-              <Calendar className="h-4 w-4 text-[#16A34A]" />
-              Select Pickup Date
-            </p>
-            <div className="flex gap-2.5 overflow-x-auto pb-1 no-scrollbar">
-              {nextDays.map((d) => {
-                const active = scheduledDate === d.fullLabel;
-                return (
-                  <button
-                    key={d.iso}
-                    type="button"
-                    onClick={() => setScheduledDate(d.fullLabel)}
-                    className={`min-h-[64px] min-w-[84px] shrink-0 rounded-2xl border px-3 py-2 text-center transition-colors ${
-                      active
-                        ? 'border-[#064E3B] bg-[#064E3B] text-white'
-                        : 'border-[#D4E0D9] bg-[#F7F9F8] text-[#0F1F18] hover:border-[#16A34A]'
-                    }`}
-                  >
-                    <p className={`text-[11px] font-medium ${active ? 'text-emerald-200' : 'text-[#52685D]'}`}>
-                      {d.dayShort}
-                    </p>
-                    <p className="mt-0.5 text-sm font-bold">{d.dateNum}</p>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Time Slots */}
-          <div>
-            <p className="mb-2.5 text-xs font-semibold text-[#23382E]">Select Pickup Time Slot</p>
-            <div className="grid gap-3 sm:grid-cols-2">
-              {(publicConfig?.support.pickupTimeSlots || [
-                { id: 's1', label: '09:00 AM – 12:00 PM', tag: 'Morning' },
-                { id: 's2', label: '12:00 PM – 03:00 PM', tag: 'Afternoon' },
-                { id: 's3', label: '03:00 PM – 06:00 PM', tag: 'Evening' },
-                { id: 's4', label: '06:00 PM – 08:30 PM', tag: 'Late Evening' },
-              ]).map((slot) => {
-                const active = timeSlot === slot.label;
-                return (
-                  <button
-                    key={slot.id}
-                    type="button"
-                    onClick={() => setTimeSlot(slot.label)}
-                    className={`flex min-h-[54px] items-center justify-between rounded-2xl border px-4 py-3 text-left transition-colors ${
-                      active
-                        ? 'border-[#16A34A] bg-[#ECFDF5] text-[#064E3B]'
-                        : 'border-[#D4E0D9] bg-[#F7F9F8] text-[#0F1F18] hover:border-[#16A34A]'
-                    }`}
-                  >
-                    <span className="font-mono text-xs font-semibold sm:text-sm">{slot.label}</span>
-                    <span className="text-xs text-[#52685D]">{slot.tag}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Doorstep Pickup Option */}
-          <div className="rounded-2xl border border-[#D4E0D9] bg-[#F7F9F8] p-4">
-            <label className="flex cursor-pointer items-start gap-3">
-              <input
-                type="checkbox"
-                checked={doorstepPickup}
-                onChange={(e) => setDoorstepPickup(e.target.checked)}
-                className="mt-1 h-4 w-4 rounded accent-[#16A34A]"
-              />
-              <div>
-                <p className="text-sm font-bold text-[#0F1F18]">
-                  Doorstep Pickup {selectedQuote?.freeDoorstepPickup ? '(Free in your PIN)' : ''}
-                </p>
-                <p className="mt-0.5 text-xs text-[#52685D]">
-                  Our executive will collect the sealed parcel directly from {pickup.houseFlat}, {pickup.streetArea}.
-                </p>
-                {pickup.instructions && (
-                  <p className="mt-1.5 text-xs font-medium text-[#064E3B]">
-                    Note: {pickup.instructions}
-                  </p>
-                )}
-              </div>
-            </label>
-          </div>
-        </div>
-      )}
-
-      {/* =================================================================== */}
-      {/* STEP 6: PAYMENT                                                     */}
-      {/* =================================================================== */}
-      {step === 6 && selectedQuote && (
+      {step === 5 && selectedQuote && (
         <div className="space-y-5 rounded-3xl border border-[#E2EAE5] bg-white p-5 sm:p-7">
           <div>
             <h2 className="font-display text-lg font-bold text-[#0F1F18]">
-              Step 6: Payment Method
+              Step 5: Payment Method
             </h2>
             <p className="text-xs text-[#52685D]">
-              Pay securely via Razorpay or choose Cash on Delivery where permitted.
+              Pay securely via Razorpay or choose Cash on Delivery. Download your receipt immediately after confirmation.
             </p>
           </div>
 
@@ -1689,22 +1555,22 @@ export function BookParcelFlow() {
               </span>
             </div>
             <p className="mt-1.5 text-[#52685D]">
-              {selectedQuote.serviceName} · Pickup: {scheduledDate} ({timeSlot}) · Est. Delivery: {selectedQuote.estimatedDeliveryDate}
+              {selectedQuote.serviceName} · Free Doorstep Pickup · Est. Delivery: {selectedQuote.estimatedDeliveryDate}
             </p>
           </div>
 
           {!user && (
             <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900">
-              Please sign in with your GramReach account to confirm and record this shipment.
+              Please login or register with your email account to confirm and record this shipment.
             </div>
           )}
         </div>
       )}
 
       {/* =================================================================== */}
-      {/* STEP 7: BOOKING CONFIRMATION                                        */}
+      {/* STEP 6: BOOKING CONFIRMATION & INSTANT RECEIPT DOWNLOAD             */}
       {/* =================================================================== */}
-      {step === 7 && confirmedBooking && (
+      {step === 6 && confirmedBooking && (
         <div className="space-y-6 rounded-3xl border border-[#E2EAE5] bg-white p-6 sm:p-8">
           <div className="flex flex-col items-center text-center">
             <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#ECFDF5] text-[#16A34A]">
@@ -1714,8 +1580,43 @@ export function BookParcelFlow() {
               Parcel Booking Confirmed
             </h2>
             <p className="mt-1 text-sm text-[#4A6156]">
-              Your shipment is scheduled and synced with GramReach dispatch.
+              Your shipment is confirmed and synced with GramReach dispatch. Download your payment receipt below.
             </p>
+          </div>
+
+          {/* Primary Instant Download Receipt Callout */}
+          <div className="flex flex-col items-center justify-between gap-3 rounded-2xl border-2 border-[#16A34A] bg-[#ECFDF5] p-4 sm:flex-row sm:px-5">
+            <div className="text-center sm:text-left">
+              <p className="font-display text-sm font-extrabold text-[#064E3B]">
+                Official Booking &amp; Payment Receipt Ready
+              </p>
+              <p className="mt-0.5 text-xs text-[#2E5442]">
+                Includes AWB number, QR code, sender/receiver address, and {formatInr(confirmedBooking.pricing.totalAmount)} receipt.
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={downloadingReceipt}
+              onClick={async () => {
+                setDownloadingReceipt(true);
+                try {
+                  await downloadBookingReceipt(confirmedBooking);
+                  showToast(`Receipt downloaded for ${confirmedBooking.awbNumber}`, 'success');
+                } catch {
+                  showToast('Could not download receipt right now.', 'error');
+                } finally {
+                  setDownloadingReceipt(false);
+                }
+              }}
+              className="inline-flex min-h-[48px] w-full shrink-0 items-center justify-center gap-2 rounded-xl bg-[#16A34A] px-6 text-sm font-bold text-white shadow-sm transition-colors hover:bg-[#15803D] disabled:opacity-60 sm:w-auto"
+            >
+              {downloadingReceipt ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Download className="h-4 w-4" />
+              )}
+              <span>{downloadingReceipt ? 'Preparing Receipt...' : 'Download Receipt'}</span>
+            </button>
           </div>
 
           {/* AWB + QR Code */}
@@ -1733,7 +1634,12 @@ export function BookParcelFlow() {
               </p>
             </div>
             <div className="rounded-2xl bg-white p-3">
-              <QRCodeSVG value={confirmedBooking.awbNumber} size={108} fgColor="#064E3B" />
+              <QRCodeSVG
+                data-awb-qr={confirmedBooking.awbNumber}
+                value={confirmedBooking.awbNumber}
+                size={108}
+                fgColor="#064E3B"
+              />
             </div>
           </div>
 
@@ -1749,7 +1655,7 @@ export function BookParcelFlow() {
                 {confirmedBooking.pickupAddress.city} – {confirmedBooking.pickupAddress.pincode}
               </p>
               <p className="mt-1.5 text-xs font-medium text-[#064E3B]">
-                Slot: {confirmedBooking.pickupSchedule.scheduledDate} ({confirmedBooking.pickupSchedule.timeSlot})
+                Free Doorstep Pickup
               </p>
             </div>
 
@@ -1773,18 +1679,10 @@ export function BookParcelFlow() {
             <button
               type="button"
               onClick={() => openTrackShipment(confirmedBooking.awbNumber)}
-              className="flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-xl bg-[#16A34A] px-5 text-sm font-bold text-white hover:bg-[#15803D]"
+              className="flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-xl bg-[#064E3B] px-5 text-sm font-bold text-white hover:bg-[#022C22]"
             >
               <Truck className="h-4 w-4" />
               Track Shipment
-            </button>
-            <button
-              type="button"
-              onClick={() => downloadBookingReceipt(confirmedBooking)}
-              className="flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-xl border border-[#064E3B] bg-white px-5 text-sm font-bold text-[#064E3B] hover:bg-[#ECFDF5]"
-            >
-              <Download className="h-4 w-4" />
-              Download Receipt
             </button>
             <button
               type="button"
@@ -1798,8 +1696,8 @@ export function BookParcelFlow() {
         </div>
       )}
 
-      {/* Bottom Step Navigation Controls (Steps 1–6) */}
-      {step < 7 && (
+      {/* Bottom Step Navigation Controls (Steps 1–5) */}
+      {step < 6 && (
         <div className="flex items-center justify-between gap-3 pt-1">
           {step > 1 ? (
             <button
@@ -1818,7 +1716,7 @@ export function BookParcelFlow() {
             <div />
           )}
 
-          {step < 6 ? (
+          {step < 5 ? (
             <button
               type="button"
               disabled={busy}

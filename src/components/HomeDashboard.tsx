@@ -172,7 +172,7 @@ export function HomeDashboard() {
             onClick={() => setShowAuthModal(true)}
             className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-xl border border-[#064E3B] bg-white px-4 text-sm font-semibold text-[#064E3B] transition-colors hover:bg-[#ECFDF5]"
           >
-            Sign in with OTP / Google
+            Login / Register
           </button>
         )}
       </section>

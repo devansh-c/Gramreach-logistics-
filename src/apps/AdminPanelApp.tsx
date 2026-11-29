@@ -281,7 +281,7 @@ export function AdminPanelApp() {
           GramReach Admin Panel
         </h1>
         <p className="mt-2 text-sm text-[#4A6156]">
-          Restricted to authorized GramReach Operations Administrators ({BOOTSTRAPPED_ADMIN_EMAIL}). Sign in with your verified Google Admin account to manage all shipments, executives, branches, and the live ₹/KG shipping rate.
+          Restricted to authorized GramReach Operations Administrators ({BOOTSTRAPPED_ADMIN_EMAIL}). Sign in with your verified Admin email account to manage all shipments, executives, branches, and the live ₹/KG shipping rate.
         </p>
         <button
           type="button"

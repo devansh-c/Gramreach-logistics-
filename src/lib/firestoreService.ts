@@ -6,6 +6,7 @@ import {
   getDocs,
   onSnapshot,
   query,
+  runTransaction,
   serverTimestamp,
   setDoc,
   updateDoc,
@@ -68,34 +69,54 @@ export async function upsertCustomerProfile(
   const path = `customers/${uid}`;
   try {
     const ref = doc(db, 'customers', uid);
-    const existingSnap = await getDoc(ref);
     const cleanPhone = input.mobile.replace(/[^+\d]/g, '').slice(0, 20);
     const fullName = trimLimit(input.fullName, 100);
     const email = trimLimit(input.email, 160);
     const photoUrl = trimLimit(input.photoUrl, 500);
 
-    if (!existingSnap.exists()) {
-      await setDoc(ref, {
-        uid,
-        fullName: fullName.length >= 2 ? fullName : 'GramReach Customer',
-        mobile: cleanPhone,
-        email: email || '',
-        photoUrl: photoUrl || '',
-        role: 'customer',
-        notificationsEnabled: input.notificationsEnabled ?? true,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-    } else {
-      await updateDoc(ref, {
-        fullName: fullName.length >= 2 ? fullName : existingSnap.data().fullName,
-        mobile: cleanPhone,
-        email: email || '',
-        photoUrl: photoUrl || '',
-        notificationsEnabled: input.notificationsEnabled ?? existingSnap.data().notificationsEnabled ?? true,
-        updatedAt: serverTimestamp(),
-      });
-    }
+    await runTransaction(db, async (tx) => {
+      const existingSnap = await tx.get(ref);
+      if (!existingSnap.exists()) {
+        tx.set(ref, {
+          uid,
+          fullName: fullName.length >= 2 ? fullName : 'GramReach Customer',
+          mobile: cleanPhone,
+          email: email || '',
+          photoUrl: photoUrl || '',
+          role: 'customer',
+          notificationsEnabled: input.notificationsEnabled ?? true,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        const prev = existingSnap.data();
+        const isIncomingPlaceholderName =
+          fullName.length < 2 || fullName === 'GramReach Customer';
+        const nextFullName =
+          isIncomingPlaceholderName && typeof prev.fullName === 'string' && prev.fullName.length >= 2
+            ? prev.fullName
+            : fullName.length >= 2
+              ? fullName
+              : 'GramReach Customer';
+        const nextMobile =
+          cleanPhone.length >= 10
+            ? cleanPhone
+            : typeof prev.mobile === 'string'
+              ? prev.mobile
+              : '';
+        const nextEmail = email || (typeof prev.email === 'string' ? prev.email : '');
+        const nextPhoto = photoUrl || (typeof prev.photoUrl === 'string' ? prev.photoUrl : '');
+
+        tx.update(ref, {
+          fullName: nextFullName,
+          mobile: nextMobile,
+          email: nextEmail,
+          photoUrl: nextPhoto,
+          notificationsEnabled: input.notificationsEnabled ?? prev.notificationsEnabled ?? true,
+          updatedAt: serverTimestamp(),
+        });
+      }
+    });
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
   }
