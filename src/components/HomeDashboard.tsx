@@ -177,6 +177,9 @@ export function HomeDashboard() {
         )}
       </section>
 
+      {/* GramReach Delivery Charge Calculator Card */}
+      <DeliveryChargeCalculator />
+
       {/* Hero Split Grid (Desktop 12-col stretch, Mobile stacked) */}
       <section className="grid gap-5 lg:grid-cols-12 lg:items-stretch">
         {/* Dominant Hero Focal Card */}
@@ -308,9 +311,6 @@ export function HomeDashboard() {
           </div>
         </div>
       </section>
-
-      {/* GramReach Delivery Charge Calculator Card */}
-      <DeliveryChargeCalculator />
 
       {/* Available Services */}
       <section>
