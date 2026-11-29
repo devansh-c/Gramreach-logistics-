@@ -36,10 +36,13 @@ export interface PinRegionInfo {
   lng: number;
 }
 
-export const DEFAULT_RATE_PER_KG =
-  Number(process.env.RATE_PER_KG) > 0 && Number.isFinite(Number(process.env.RATE_PER_KG))
+const envRatePerKg =
+  typeof process !== 'undefined' && process?.env?.RATE_PER_KG
     ? Number(process.env.RATE_PER_KG)
-    : 20;
+    : NaN;
+
+export const DEFAULT_RATE_PER_KG =
+  Number.isFinite(envRatePerKg) && envRatePerKg > 0 ? envRatePerKg : 20;
 
 export const DEFAULT_SHIPPING_RATES: TariffService[] = [
   {

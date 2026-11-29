@@ -55,3 +55,22 @@ npm start
 npm run lint
 npx eslint firestore.rules
 ```
+
+---
+
+## Android APK Build (Capacitor + GitHub Actions)
+
+This repository is pre-configured with **Capacitor (`@capacitor/android`)** and an automated **GitHub Actions** workflow (`.github/workflows/android-build.yml`) that builds a ready-to-install Android APK (`GramReach-Logistics.apk`) on every push to `main` or manual run.
+
+### Download Ready APK from GitHub Actions
+1. Push your code to GitHub (`main` or `master` branch).
+2. Open your repository on GitHub → click the **Actions** tab.
+3. Open the latest **Build GramReach Android APK** workflow run (or click **Run workflow**).
+4. Scroll to the **Artifacts** section and download **GramReach-Logistics-Android-APK**.
+5. Unzip and install `GramReach-Logistics.apk` on your Android device.
+
+### Optional GitHub Repository Secrets (for Maps & Hosted Backend)
+In GitHub → **Settings → Secrets and variables → Actions**, you can optionally add:
+- `VITE_GOOGLE_MAPS_API_KEY` — Enables Google Maps inside the Android APK.
+- `VITE_API_BASE_URL` — Points the Android APK to your deployed GramReach Express backend (for live Razorpay online payments; Cash on Delivery & ₹20/KG pricing work standalone out of the box).
+

@@ -1,3 +1,12 @@
+import { Capacitor } from '@capacitor/core';
+import {
+  calculateShippingQuotes,
+  DEFAULT_RATE_PER_KG,
+  DEFAULT_SHIPPING_RATES,
+  isValidIndianPincode,
+  PUBLIC_SUPPORT_CONFIG,
+  resolvePincodeServiceability,
+} from '../../server/pricingEngine';
 import type { PaymentMethod, ServiceQuote, SupportPublicConfig } from '../types/logistics';
 
 export interface PublicConfigResponse {
@@ -54,6 +63,40 @@ export interface ReverseGeocodeResponse {
   lng: number;
 }
 
+const API_BASE_URL = String(import.meta.env.VITE_API_BASE_URL || '').replace(/\/+$/, '');
+
+function apiUrl(path: string): string {
+  return API_BASE_URL ? `${API_BASE_URL}${path}` : path;
+}
+
+function shouldUseStandaloneNativeFallback(): boolean {
+  return Capacitor.isNativePlatform() && !API_BASE_URL;
+}
+
+function generateNativeBookingIdentifiers(): { bookingId: string; awbNumber: string } {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  const bytes = new Uint8Array(6);
+  if (typeof crypto !== 'undefined' && crypto.getRandomValues) {
+    crypto.getRandomValues(bytes);
+  } else {
+    for (let i = 0; i < bytes.length; i++) {
+      bytes[i] = Math.floor(Math.random() * 256);
+    }
+  }
+  const suffix = Array.from(bytes.slice(0, 3))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('')
+    .toUpperCase();
+  const awbNum = 1000000000 + ((bytes[3] * 65536 + bytes[4] * 256 + bytes[5]) % 9000000000);
+  return {
+    bookingId: `GRL-${y}${m}${d}-${suffix}`,
+    awbNumber: `GRL${String(awbNum).slice(0, 10)}`,
+  };
+}
+
 async function parseJson<T>(res: Response): Promise<T> {
   const data = await res.json().catch(() => ({}));
   if (res.status === 429 || data?.error?.status === 'RESOURCE_EXHAUSTED') {
@@ -70,15 +113,57 @@ async function parseJson<T>(res: Response): Promise<T> {
 }
 
 export async function fetchPublicConfig(): Promise<PublicConfigResponse> {
-  const res = await fetch('/api/config/public');
-  return parseJson<PublicConfigResponse>(res);
+  if (shouldUseStandaloneNativeFallback()) {
+    return {
+      support: PUBLIC_SUPPORT_CONFIG,
+      services: DEFAULT_SHIPPING_RATES,
+      ratePerKg: DEFAULT_RATE_PER_KG,
+      razorpayConfigured: false,
+    };
+  }
+  try {
+    const res = await fetch(apiUrl('/api/config/public'));
+    return await parseJson<PublicConfigResponse>(res);
+  } catch (err) {
+    if (Capacitor.isNativePlatform()) {
+      return {
+        support: PUBLIC_SUPPORT_CONFIG,
+        services: DEFAULT_SHIPPING_RATES,
+        ratePerKg: DEFAULT_RATE_PER_KG,
+        razorpayConfigured: false,
+      };
+    }
+    throw err;
+  }
 }
 
 export async function checkPincodeServiceability(
   pincode: string
 ): Promise<PincodeServiceabilityResponse> {
-  const res = await fetch(`/api/serviceability/${encodeURIComponent(pincode.trim())}`);
-  return parseJson<PincodeServiceabilityResponse>(res);
+  const cleanPin = pincode.trim();
+  const localResolve = (): PincodeServiceabilityResponse => {
+    if (!isValidIndianPincode(cleanPin)) {
+      throw new Error('Please enter a valid 6-digit Indian PIN code.');
+    }
+    const region = resolvePincodeServiceability(cleanPin);
+    if (!region) {
+      throw new Error('This PIN code is currently outside our service network.');
+    }
+    return { serviceable: true, region };
+  };
+
+  if (shouldUseStandaloneNativeFallback()) {
+    return localResolve();
+  }
+  try {
+    const res = await fetch(apiUrl(`/api/serviceability/${encodeURIComponent(cleanPin)}`));
+    return await parseJson<PincodeServiceabilityResponse>(res);
+  } catch (err) {
+    if (Capacitor.isNativePlatform()) {
+      return localResolve();
+    }
+    throw err;
+  }
 }
 
 export async function calculateShippingRates(payload: {
@@ -93,12 +178,38 @@ export async function calculateShippingRates(payload: {
   declaredValue?: number;
   paymentMethod?: PaymentMethod;
 }): Promise<CalculatePricingResponse> {
-  const res = await fetch('/api/pricing/calculate', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
+  const localCalc = (): CalculatePricingResponse => ({
+    ...calculateShippingQuotes({
+      pickupPincode: payload.pickupPincode.trim(),
+      deliveryPincode: payload.deliveryPincode.trim(),
+      actualWeightKg: payload.actualWeightKg,
+      lengthCm: payload.lengthCm,
+      widthCm: payload.widthCm,
+      heightCm: payload.heightCm,
+      packageCount: payload.packageCount,
+      isFragile: payload.isFragile,
+      declaredValue: payload.declaredValue,
+      paymentMethod: payload.paymentMethod || 'online',
+    }),
+    tariffSource: 'gramreach_flat_rate_v1',
   });
-  return parseJson<CalculatePricingResponse>(res);
+
+  if (shouldUseStandaloneNativeFallback()) {
+    return localCalc();
+  }
+  try {
+    const res = await fetch(apiUrl('/api/pricing/calculate'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    return await parseJson<CalculatePricingResponse>(res);
+  } catch (err) {
+    if (Capacitor.isNativePlatform()) {
+      return localCalc();
+    }
+    throw err;
+  }
 }
 
 export async function createRazorpayOrder(payload: {
@@ -119,7 +230,12 @@ export async function createRazorpayOrder(payload: {
   currency: string;
   totalRupees: number;
 }> {
-  const res = await fetch('/api/payments/razorpay/create-order', {
+  if (shouldUseStandaloneNativeFallback()) {
+    throw new Error(
+      'Online Razorpay checkout requires VITE_API_BASE_URL to point to your GramReach backend server. You can complete this booking using Cash on Delivery.'
+    );
+  }
+  const res = await fetch(apiUrl('/api/payments/razorpay/create-order'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
@@ -138,7 +254,7 @@ export async function verifyRazorpayPayment(payload: {
   razorpayPaymentId: string;
   paymentProofToken: string;
 }> {
-  const res = await fetch('/api/payments/razorpay/verify', {
+  const res = await fetch(apiUrl('/api/payments/razorpay/verify'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
@@ -163,19 +279,73 @@ export async function prepareBookingOnServer(payload: {
   razorpayPaymentId?: string;
   paymentProofToken?: string;
 }): Promise<PreparedBookingResponse> {
-  const res = await fetch('/api/bookings/prepare', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  });
-  return parseJson<PreparedBookingResponse>(res);
+  const localPrepareCod = (): PreparedBookingResponse => {
+    if (payload.paymentMethod !== 'cod') {
+      throw new Error(
+        'Online payment verification requires a connected backend server (VITE_API_BASE_URL). Please select Cash on Delivery or configure your backend URL.'
+      );
+    }
+    const calc = calculateShippingQuotes({
+      pickupPincode: payload.pickupPincode.trim(),
+      deliveryPincode: payload.deliveryPincode.trim(),
+      actualWeightKg: payload.actualWeightKg,
+      lengthCm: payload.lengthCm,
+      widthCm: payload.widthCm,
+      heightCm: payload.heightCm,
+      packageCount: payload.packageCount,
+      isFragile: payload.isFragile,
+      declaredValue: payload.declaredValue,
+      paymentMethod: 'cod',
+    });
+    const quote =
+      calc.quotes.find((q) => q.serviceCode === payload.serviceCode) || calc.quotes[0];
+    const { bookingId, awbNumber } = generateNativeBookingIdentifiers();
+    return {
+      duplicatePrevented: false,
+      bookingId,
+      awbNumber,
+      quote,
+      paymentMethod: 'cod',
+      paymentStatus: 'cod_pending',
+      verifiedServerSide: false,
+    };
+  };
+
+  if (shouldUseStandaloneNativeFallback()) {
+    return localPrepareCod();
+  }
+  try {
+    const res = await fetch(apiUrl('/api/bookings/prepare'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    return await parseJson<PreparedBookingResponse>(res);
+  } catch (err) {
+    if (Capacitor.isNativePlatform() && payload.paymentMethod === 'cod') {
+      return localPrepareCod();
+    }
+    throw err;
+  }
 }
 
 export async function reverseGeocodeCoords(
   lat: number,
   lng: number
 ): Promise<ReverseGeocodeResponse> {
-  const res = await fetch('/api/geocode/reverse', {
+  if (shouldUseStandaloneNativeFallback()) {
+    return {
+      formattedAddress: `${lat.toFixed(5)}, ${lng.toFixed(5)}`,
+      houseFlat: '',
+      streetArea: '',
+      city: '',
+      state: '',
+      pincode: '',
+      lat,
+      lng,
+    };
+  }
+  const res = await fetch(apiUrl('/api/geocode/reverse'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ lat, lng }),

@@ -50,6 +50,27 @@ setInterval(() => {
 
 app.use(express.json({ limit: '1mb' }));
 
+// Allow Capacitor Android/iOS WebView origins to call API endpoints when hosted remotely
+app.use((req, res, next) => {
+  const origin = req.headers.origin;
+  const allowedOrigins = new Set([
+    'https://localhost',
+    'http://localhost',
+    'capacitor://localhost',
+    'ionic://localhost',
+  ]);
+  if (origin && (allowedOrigins.has(origin) || origin.startsWith('http://localhost:'))) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type,Authorization');
+  }
+  if (req.method === 'OPTIONS') {
+    res.sendStatus(204);
+    return;
+  }
+  next();
+});
+
 function signPaymentProof(orderId: string, paymentId: string, amountPaise: number): string {
   return crypto
     .createHmac('sha256', PROOF_SIGNING_SECRET)

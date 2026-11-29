@@ -1,0 +1,83 @@
+name: Build GramReach Android APK
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-android-apk:
+    name: Build Installable Android APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Setup Java 21 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Accept Android SDK Licenses & Install API 36
+        run: |
+          yes | sdkmanager --licenses > /dev/null || true
+          sdkmanager "platforms;android-36" "build-tools;36.0.0" || true
+
+      - name: Install npm dependencies
+        run: npm ci || npm install
+
+      - name: Build GramReach Web Bundle
+        env:
+          VITE_GOOGLE_MAPS_API_KEY: ${{ secrets.VITE_GOOGLE_MAPS_API_KEY }}
+          VITE_API_BASE_URL: ${{ secrets.VITE_API_BASE_URL }}
+        run: npm run build
+
+      - name: Sync Capacitor Android Project
+        run: |
+          if [ ! -d "android" ]; then
+            npx cap add android
+          fi
+          npx cap sync android
+
+      - name: Build Android APK (Debug - Ready to Install)
+        run: |
+          chmod +x android/gradlew
+          cd android
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Prepare APK Artifact
+        run: |
+          mkdir -p release-apk
+          cp android/app/build/outputs/apk/debug/app-debug.apk release-apk/GramReach-Logistics.apk
+          ls -lh release-apk/GramReach-Logistics.apk
+
+      - name: Upload GramReach-Logistics.apk Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: GramReach-Logistics-Android-APK
+          path: release-apk/GramReach-Logistics.apk
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Write Download Summary
+        run: |
+          echo "## GramReach Logistics Android APK Ready" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "1. Scroll down to the **Artifacts** section on this workflow run page." >> $GITHUB_STEP_SUMMARY
+          echo "2. Click **GramReach-Logistics-Android-APK** to download the ZIP file." >> $GITHUB_STEP_SUMMARY
+          echo "3. Unzip and install **GramReach-Logistics.apk** on your Android phone." >> $GITHUB_STEP_SUMMARY
