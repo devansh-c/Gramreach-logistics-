@@ -24,6 +24,7 @@ import {
   saveCustomerAddress,
   upsertCustomerProfile,
 } from '../lib/firestoreService';
+import { CustomSelect } from './CustomSelect';
 import type { SavedAddress, SupportTicketRecord } from '../types/logistics';
 
 type ProfileSection = 'overview' | 'addresses' | 'payments' | 'support' | 'legal';
@@ -453,20 +454,22 @@ export function ProfileSupportScreen({ onReplayOnboarding }: { onReplayOnboardin
               <div className="grid gap-3.5 sm:grid-cols-2">
                 <div>
                   <label className="mb-1 block text-xs font-semibold text-[#23382E]">Address Type</label>
-                  <select
+                  <CustomSelect
+                    title="Select Address Type"
                     value={addrForm.addressType}
-                    onChange={(e) =>
+                    onChange={(val) =>
                       setAddrForm({
                         ...addrForm,
-                        addressType: e.target.value as SavedAddress['addressType'],
+                        addressType: val as SavedAddress['addressType'],
                       })
                     }
-                    className="w-full rounded-xl border border-[#D4E0D9] bg-[#F7F9F8] px-3 py-2.5 text-sm"
-                  >
-                    <option value="pickup">Pickup Address</option>
-                    <option value="delivery">Delivery Address</option>
-                    <option value="both">Both Pickup &amp; Delivery</option>
-                  </select>
+                    options={[
+                      { value: 'pickup', label: 'Pickup Address' },
+                      { value: 'delivery', label: 'Delivery Address' },
+                      { value: 'both', label: 'Both Pickup & Delivery' },
+                    ]}
+                    className="w-full rounded-xl border border-[#D4E0D9] bg-[#F7F9F8] px-3 py-2.5 text-sm text-[#0F1F18] hover:border-[#16A34A]"
+                  />
                 </div>
                 <div>
                   <label className="mb-1 block text-xs font-semibold text-[#23382E]">Label *</label>
@@ -757,18 +760,20 @@ export function ProfileSupportScreen({ onReplayOnboarding }: { onReplayOnboardin
               <div className="grid gap-3.5 sm:grid-cols-2">
                 <div>
                   <label className="mb-1 block text-xs font-semibold text-[#23382E]">Issue Type *</label>
-                  <select
+                  <CustomSelect
+                    title="Select Issue Type"
                     value={ticketCategory}
-                    onChange={(e) =>
-                      setTicketCategory(e.target.value as SupportTicketRecord['category'])
+                    onChange={(val) =>
+                      setTicketCategory(val as SupportTicketRecord['category'])
                     }
-                    className="w-full rounded-xl border border-[#D4E0D9] bg-[#F7F9F8] px-3 py-2.5 text-sm"
-                  >
-                    <option value="shipment_complaint">Shipment Complaint</option>
-                    <option value="payment_complaint">Payment Complaint</option>
-                    <option value="pickup_issue">Pickup Delay / Issue</option>
-                    <option value="general_inquiry">General Inquiry</option>
-                  </select>
+                    options={[
+                      { value: 'shipment_complaint', label: 'Shipment Complaint' },
+                      { value: 'payment_complaint', label: 'Payment Complaint' },
+                      { value: 'pickup_issue', label: 'Pickup Delay / Issue' },
+                      { value: 'general_inquiry', label: 'General Inquiry' },
+                    ]}
+                    className="w-full rounded-xl border border-[#D4E0D9] bg-[#F7F9F8] px-3 py-2.5 text-sm text-[#0F1F18] hover:border-[#16A34A]"
+                  />
                 </div>
                 <div>
                   <label className="mb-1 block text-xs font-semibold text-[#23382E]">

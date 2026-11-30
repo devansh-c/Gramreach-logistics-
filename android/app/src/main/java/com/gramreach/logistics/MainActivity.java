@@ -46,10 +46,11 @@ public class MainActivity extends BridgeActivity {
                 Insets systemBars = windowInsets.getInsets(
                     WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout()
                 );
-                Insets ime = windowInsets.getInsets(WindowInsetsCompat.Type.ime());
-                int bottomInset = Math.max(systemBars.bottom, ime.bottom);
-                v.setPadding(systemBars.left, systemBars.top, systemBars.right, bottomInset);
-                return WindowInsetsCompat.CONSUMED;
+                v.setPadding(systemBars.left, systemBars.top, systemBars.right, systemBars.bottom);
+                return new WindowInsetsCompat.Builder(windowInsets)
+                    .setInsets(WindowInsetsCompat.Type.systemBars(), Insets.NONE)
+                    .setInsets(WindowInsetsCompat.Type.displayCutout(), Insets.NONE)
+                    .build();
             });
             ViewCompat.requestApplyInsets(contentView);
         }

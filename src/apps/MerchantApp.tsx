@@ -21,6 +21,7 @@ import {
 } from '../lib/currency';
 import { downloadBookingReceipt } from '../lib/receipt';
 import { StatusIndicator } from '../components/HomeDashboard';
+import { CustomSelect } from '../components/CustomSelect';
 import type { BookingRecord, PaymentMethod } from '../types/logistics';
 
 const QUICK_WEIGHTS = [0.5, 1, 2, 5, 10, 20];
@@ -602,13 +603,13 @@ export function MerchantApp() {
                 <label className="mb-1 block text-xs font-semibold text-[#23382E]">
                   Settlement Mode
                 </label>
-                <select
+                <CustomSelect
+                  title="Select Settlement Mode"
                   value={paymentMethod}
-                  onChange={(e) => setPaymentMethod(e.target.value as PaymentMethod)}
-                  className="w-full rounded-xl border border-[#D4E0D9] bg-[#F7F9F8] px-3.5 py-2.5 text-sm font-semibold outline-none focus:border-[#16A34A] focus:bg-white"
-                >
-                  <option value="cod">Cash on Delivery (COD)</option>
-                </select>
+                  onChange={(val) => setPaymentMethod(val as PaymentMethod)}
+                  options={[{ value: 'cod', label: 'Cash on Delivery (COD)' }]}
+                  className="w-full rounded-xl border border-[#D4E0D9] bg-[#F7F9F8] px-3.5 py-2.5 text-sm font-semibold text-[#0F1F18] hover:border-[#16A34A]"
+                />
                 <p className="mt-1.5 text-[11px] text-[#52685D]">
                   Same {formatInr(ratePerKg)}/KG rate with zero extra COD fee.
                 </p>

@@ -29,6 +29,7 @@ import {
 } from '../lib/ecosystemService';
 import { formatInr, formatWeightKg } from '../lib/currency';
 import { StatusIndicator } from '../components/HomeDashboard';
+import { CustomSelect } from '../components/CustomSelect';
 import {
   SHIPMENT_STAGES,
   type BookingRecord,
@@ -371,19 +372,17 @@ export function AdminPanelApp() {
                 className="w-full bg-transparent px-2.5 py-2 text-xs outline-none"
               />
             </div>
-            <select
+            <CustomSelect
+              title="Filter by Shipment Status"
               value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              className="rounded-xl border border-[#D4E0D9] bg-[#F7F9F8] px-3 py-2 text-xs font-semibold outline-none"
-            >
-              <option value="all">All Statuses</option>
-              {SHIPMENT_STAGES.map((s) => (
-                <option key={s.key} value={s.key}>
-                  {s.label}
-                </option>
-              ))}
-              <option value="cancelled">Cancelled</option>
-            </select>
+              onChange={setStatusFilter}
+              options={[
+                { value: 'all', label: 'All Statuses' },
+                ...SHIPMENT_STAGES.map((s) => ({ value: s.key, label: s.label })),
+                { value: 'cancelled', label: 'Cancelled' },
+              ]}
+              className="rounded-xl border border-[#D4E0D9] bg-[#F7F9F8] px-3 py-2 text-xs font-semibold text-[#0F1F18] hover:border-[#16A34A]"
+            />
           </div>
 
           {filteredBookings.length === 0 ? (
@@ -417,23 +416,25 @@ export function AdminPanelApp() {
 
                     {/* Controls: Assign Executive + Stage Selector */}
                     <div className="flex flex-wrap items-center gap-2">
-                      <select
+                      <CustomSelect
+                        title="Select Delivery Executive"
+                        placeholder="Select Executive..."
                         value={assignSelections[b.bookingId] || b.assignedEmployeeId || ''}
-                        onChange={(e) =>
+                        onChange={(val) =>
                           setAssignSelections((prev) => ({
                             ...prev,
-                            [b.bookingId]: e.target.value,
+                            [b.bookingId]: val,
                           }))
                         }
-                        className="min-h-[38px] rounded-xl border border-[#D4E0D9] bg-[#F7F9F8] px-3 text-xs font-medium outline-none"
-                      >
-                        <option value="">Select Executive...</option>
-                        {activeEmployees.map((emp) => (
-                          <option key={emp.uid} value={emp.uid}>
-                            {emp.fullName} ({emp.branchId})
-                          </option>
-                        ))}
-                      </select>
+                        options={[
+                          { value: '', label: 'Select Executive...' },
+                          ...activeEmployees.map((emp) => ({
+                            value: emp.uid,
+                            label: `${emp.fullName} (${emp.branchId})`,
+                          })),
+                        ]}
+                        className="min-h-[38px] rounded-xl border border-[#D4E0D9] bg-[#F7F9F8] px-3 text-xs font-medium text-[#0F1F18] hover:border-[#16A34A]"
+                      />
 
                       <button
                         type="button"
@@ -444,20 +445,19 @@ export function AdminPanelApp() {
                         Assign
                       </button>
 
-                      <select
+                      <CustomSelect
+                        title="Update Shipment Stage"
                         disabled={busyOrderId === b.bookingId || b.status === 'cancelled'}
                         value={b.status}
-                        onChange={(e) =>
-                          handleAdminStatusChange(b, e.target.value as ShipmentStatus)
+                        onChange={(val) =>
+                          handleAdminStatusChange(b, val as ShipmentStatus)
                         }
-                        className="min-h-[38px] rounded-xl border border-[#16A34A] bg-[#ECFDF5] px-3 text-xs font-bold text-[#064E3B] outline-none"
-                      >
-                        {SHIPMENT_STAGES.map((s) => (
-                          <option key={s.key} value={s.key}>
-                            {s.label}
-                          </option>
-                        ))}
-                      </select>
+                        options={SHIPMENT_STAGES.map((s) => ({
+                          value: s.key,
+                          label: s.label,
+                        }))}
+                        className="min-h-[38px] rounded-xl border border-[#16A34A] bg-[#ECFDF5] px-3 text-xs font-bold text-[#064E3B]"
+                      />
                     </div>
                   </div>
                 </div>
@@ -752,21 +752,23 @@ export function AdminPanelApp() {
                   <p className="mt-1 text-xs text-[#4A6156]">{t.description}</p>
                 </div>
 
-                <select
+                <CustomSelect
+                  title="Update Support Ticket Status"
                   value={t.status}
-                  onChange={(e) =>
+                  onChange={(val) =>
                     adminUpdateSupportTicketStatus(
                       t.id,
-                      e.target.value as SupportTicketRecord['status']
+                      val as SupportTicketRecord['status']
                     ).then(() => showToast('Support ticket status updated.', 'success'))
                   }
-                  className="min-h-[38px] rounded-xl border border-[#D4E0D9] bg-[#F7F9F8] px-3 text-xs font-bold text-[#064E3B] outline-none"
-                >
-                  <option value="open">Open</option>
-                  <option value="in_progress">In Progress</option>
-                  <option value="resolved">Resolved</option>
-                  <option value="closed">Closed</option>
-                </select>
+                  options={[
+                    { value: 'open', label: 'Open' },
+                    { value: 'in_progress', label: 'In Progress' },
+                    { value: 'resolved', label: 'Resolved' },
+                    { value: 'closed', label: 'Closed' },
+                  ]}
+                  className="min-h-[38px] rounded-xl border border-[#D4E0D9] bg-[#F7F9F8] px-3 text-xs font-bold text-[#064E3B] hover:border-[#16A34A]"
+                />
               </div>
             ))
           )}

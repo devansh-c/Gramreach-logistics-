@@ -33,6 +33,7 @@ import {
 } from '../lib/currency';
 import { createBookingAtomic, saveCustomerAddress } from '../lib/firestoreService';
 import { downloadBookingReceipt } from '../lib/receipt';
+import { CustomSelect } from './CustomSelect';
 import { PickupLocationMap } from './GoogleMapsWrapper';
 import type {
   BookingAddressSnapshot,
@@ -1186,17 +1187,13 @@ export function BookParcelFlow() {
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <label className="mb-1 block text-xs font-semibold text-[#23382E]">Parcel Type *</label>
-              <select
+              <CustomSelect
+                title="Select Parcel Type"
                 value={parcelType}
-                onChange={(e) => setParcelType(e.target.value)}
-                className="w-full rounded-xl border border-[#D4E0D9] bg-[#F7F9F8] px-3.5 py-2.5 text-sm outline-none focus:border-[#16A34A] focus:bg-white"
-              >
-                {PARCEL_TYPES.map((t) => (
-                  <option key={t} value={t}>
-                    {t}
-                  </option>
-                ))}
-              </select>
+                onChange={setParcelType}
+                options={PARCEL_TYPES.map((t) => ({ value: t, label: t }))}
+                className="w-full rounded-xl border border-[#D4E0D9] bg-[#F7F9F8] px-3.5 py-2.5 text-sm text-[#0F1F18] hover:border-[#16A34A]"
+              />
             </div>
 
             <div>

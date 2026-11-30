@@ -23,6 +23,7 @@ import { TrackParcelScreen } from './components/TrackParcelScreen';
 import { MyBookingsScreen } from './components/MyBookingsScreen';
 import { ProfileSupportScreen } from './components/ProfileSupportScreen';
 import { NotificationsDrawer } from './components/NotificationsDrawer';
+import { CustomSelect } from './components/CustomSelect';
 import { DeliveryBoyApp } from './apps/DeliveryBoyApp';
 import { MerchantApp } from './apps/MerchantApp';
 import { AdminPanelApp } from './apps/AdminPanelApp';
@@ -252,18 +253,16 @@ function MainShell() {
 
             <div className="flex items-center gap-2">
               {/* Mobile 4-App Portal Switcher */}
-              <select
-                aria-label="Switch GramReach App"
-                value={activePortal}
-                onChange={(e) => setActivePortal(e.target.value as AppPortal)}
-                className="h-9 rounded-xl border border-[#D4E0D9] bg-[#F7F9F8] px-2.5 text-xs font-bold text-[#064E3B] outline-none focus:border-[#16A34A] lg:hidden"
-              >
-                {PORTALS.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.shortLabel} App
-                  </option>
-                ))}
-              </select>
+              <div className="lg:hidden">
+                <CustomSelect
+                  ariaLabel="Switch GramReach App"
+                  title="Switch GramReach App"
+                  value={activePortal}
+                  onChange={(val) => setActivePortal(val as AppPortal)}
+                  options={PORTALS.map((p) => ({ value: p.id, label: `${p.shortLabel} App` }))}
+                  className="h-9 rounded-xl border border-[#D4E0D9] bg-[#F7F9F8] px-2.5 text-xs font-bold text-[#064E3B] hover:border-[#16A34A]"
+                />
+              </div>
 
               <button
                 type="button"

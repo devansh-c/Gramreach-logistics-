@@ -596,14 +596,16 @@ export function AuthScreen({ isModal = false, onClose }: AuthScreenProps) {
 
   if (isModal) {
     return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-[#022C22]/55 p-4 backdrop-blur-sm">
-        {content}
+      <div className="fixed inset-0 z-50 overflow-y-auto bg-[#022C22]/55 p-4 backdrop-blur-sm">
+        <div className="flex min-h-full items-start justify-center py-4 sm:items-center">
+          {content}
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[#F7F9F8] p-4">
+    <div className="flex min-h-screen items-start justify-center bg-[#F7F9F8] p-4 py-8 sm:items-center">
       {content}
     </div>
   );
