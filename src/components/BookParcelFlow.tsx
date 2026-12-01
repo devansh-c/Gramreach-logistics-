@@ -33,6 +33,10 @@ import {
 } from '../lib/currency';
 import { createBookingAtomic, saveCustomerAddress } from '../lib/firestoreService';
 import { downloadBookingReceipt } from '../lib/receipt';
+import {
+  buildCustomerTrackQrValue,
+  buildMerchantScanQrValue,
+} from '../lib/qrPayloads';
 import { CustomSelect } from './CustomSelect';
 import { PickupLocationMap } from './GoogleMapsWrapper';
 import type {
@@ -1588,7 +1592,7 @@ export function BookParcelFlow() {
                 Official Booking &amp; Payment Receipt Ready
               </p>
               <p className="mt-0.5 text-xs text-[#2E5442]">
-                Includes AWB number, QR code, sender/receiver address, and {formatInr(confirmedBooking.pricing.totalAmount)} receipt.
+                Includes AWB number, dual QR codes (Customer Tracking + Merchant Hub Scan), addresses, and {formatInr(confirmedBooking.pricing.totalAmount)} receipt.
               </p>
             </div>
             <button
@@ -1616,27 +1620,65 @@ export function BookParcelFlow() {
             </button>
           </div>
 
-          {/* AWB + QR Code */}
-          <div className="flex flex-col items-center justify-between gap-6 rounded-2xl bg-[#064E3B] p-6 text-white sm:flex-row">
-            <div className="space-y-2 text-center sm:text-left">
-              <p className="text-xs text-emerald-200">AWB / Tracking Number</p>
-              <p className="font-mono text-2xl font-extrabold tracking-wider">
-                {confirmedBooking.awbNumber}
-              </p>
-              <p className="font-mono text-xs text-emerald-100/85">
-                Booking ID: {confirmedBooking.bookingId}
-              </p>
-              <p className="text-xs text-emerald-200">
-                Est. Delivery: {confirmedBooking.estimatedDeliveryDate}
-              </p>
+          {/* AWB + Dual QR Codes */}
+          <div className="space-y-5 rounded-2xl bg-[#064E3B] p-6 text-white">
+            <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/15 pb-4">
+              <div>
+                <p className="text-xs text-emerald-200">AWB / Tracking Number</p>
+                <p className="mt-0.5 font-mono text-2xl font-extrabold tracking-wider">
+                  {confirmedBooking.awbNumber}
+                </p>
+                <p className="mt-1 font-mono text-xs text-emerald-100/85">
+                  Booking ID: {confirmedBooking.bookingId}
+                </p>
+              </div>
+              <div className="rounded-xl bg-white/10 px-3.5 py-2 text-right">
+                <p className="text-[11px] text-emerald-200">Est. Delivery</p>
+                <p className="text-xs font-bold text-white">
+                  {confirmedBooking.estimatedDeliveryDate}
+                </p>
+              </div>
             </div>
-            <div className="rounded-2xl bg-white p-3">
-              <QRCodeSVG
-                data-awb-qr={confirmedBooking.awbNumber}
-                value={confirmedBooking.awbNumber}
-                size={108}
-                fgColor="#064E3B"
-              />
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              {/* QR 1: Customer Order Tracking */}
+              <div className="flex flex-col items-center rounded-2xl bg-white p-4 text-center text-[#0F1F18]">
+                <span className="rounded-lg bg-[#ECFDF5] px-2.5 py-1 text-[11px] font-extrabold uppercase tracking-wider text-[#064E3B]">
+                  QR 1 · Customer Order Track
+                </span>
+                <div className="mt-3 rounded-xl border border-[#E2EAE5] bg-white p-2">
+                  <QRCodeSVG
+                    data-awb-qr={confirmedBooking.awbNumber}
+                    value={buildCustomerTrackQrValue(confirmedBooking.awbNumber)}
+                    size={112}
+                    fgColor="#064E3B"
+                  />
+                </div>
+                <p className="mt-2 text-[11px] font-medium text-[#4A6156]">
+                  Customer scan to track live parcel progress &amp; hub updates
+                </p>
+              </div>
+
+              {/* QR 2: Merchant Hub Dispatch Scan */}
+              <div className="flex flex-col items-center rounded-2xl bg-white p-4 text-center text-[#0F1F18]">
+                <span className="rounded-lg bg-[#EEF3F0] px-2.5 py-1 text-[11px] font-extrabold uppercase tracking-wider text-[#0F1F18]">
+                  QR 2 · Merchant Hub Scan
+                </span>
+                <div className="mt-3 rounded-xl border border-[#E2EAE5] bg-white p-2">
+                  <QRCodeSVG
+                    data-merchant-qr={confirmedBooking.bookingId}
+                    value={buildMerchantScanQrValue(
+                      confirmedBooking.bookingId,
+                      confirmedBooking.awbNumber
+                    )}
+                    size={112}
+                    fgColor="#0F1F18"
+                  />
+                </div>
+                <p className="mt-2 text-[11px] font-medium text-[#4A6156]">
+                  For GramReach Merchants to scan parcel into delivery history &amp; notify customer
+                </p>
+              </div>
             </div>
           </div>
 

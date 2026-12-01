@@ -1,5 +1,10 @@
+import QRCode from 'qrcode';
 import type { BookingRecord } from '../types/logistics';
 import { formatInr, formatWeightKg } from './currency';
+import {
+  buildCustomerTrackQrValue,
+  buildMerchantScanQrValue,
+} from './qrPayloads';
 
 declare global {
   interface Window {
@@ -28,18 +33,38 @@ function loadImage(src: string): Promise<HTMLImageElement | null> {
   });
 }
 
-async function captureQrImage(awbNumber: string): Promise<HTMLImageElement | null> {
+async function generateQrDataUrl(value: string, darkColor = '#064E3B'): Promise<string | null> {
   try {
-    const svgEl = document.querySelector<SVGSVGElement>(
-      `svg[data-awb-qr="${CSS.escape(awbNumber)}"]`
-    );
-    if (!svgEl) return null;
-    const serialized = new XMLSerializer().serializeToString(svgEl);
-    const dataUrl = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(serialized)}`;
-    return await loadImage(dataUrl);
+    return await QRCode.toDataURL(value, {
+      width: 320,
+      margin: 1,
+      errorCorrectionLevel: 'M',
+      color: {
+        dark: darkColor,
+        light: '#FFFFFF',
+      },
+    });
   } catch {
     return null;
   }
+}
+
+/**
+ * Generates a print-ready scannable QR code PNG Data URL for an AWB number
+ * (or structured Merchant QR if bookingId is passed).
+ */
+export async function generateQRLabel(
+  awbNumber: string,
+  bookingId?: string
+): Promise<string> {
+  const payload = bookingId
+    ? buildMerchantScanQrValue(bookingId, awbNumber)
+    : buildCustomerTrackQrValue(awbNumber);
+  const dataUrl = await generateQrDataUrl(payload, '#064E3B');
+  if (!dataUrl) {
+    throw new Error('Unable to generate QR label image.');
+  }
+  return dataUrl;
 }
 
 function wrapText(
@@ -87,7 +112,7 @@ function roundRectPath(
 async function renderReceiptPngDataUrl(booking: BookingRecord): Promise<string | null> {
   try {
     const width = 1080;
-    const height = 1480;
+    const height = 1720;
     const canvas = document.createElement('canvas');
     canvas.width = width;
     canvas.height = height;
@@ -110,15 +135,30 @@ async function renderReceiptPngDataUrl(booking: BookingRecord): Promise<string |
           minute: '2-digit',
         });
 
+    const customerQrPayload = buildCustomerTrackQrValue(booking.awbNumber);
+    const merchantQrPayload = buildMerchantScanQrValue(booking.bookingId, booking.awbNumber);
+
+    const [logoUrlData, customerQrDataUrl, merchantQrDataUrl] = await Promise.all([
+      Promise.resolve(`${window.location.origin}/assets/aistudio/WA_1795885522008_61f55a18.jpeg`),
+      generateQrDataUrl(customerQrPayload, '#064E3B'),
+      generateQrDataUrl(merchantQrPayload, '#0F1F18'),
+    ]);
+
+    const [logoImg, customerQrImg, merchantQrImg] = await Promise.all([
+      loadImage(logoUrlData),
+      customerQrDataUrl ? loadImage(customerQrDataUrl) : Promise.resolve(null),
+      merchantQrDataUrl ? loadImage(merchantQrDataUrl) : Promise.resolve(null),
+    ]);
+
     // Outer Canvas Background
     ctx.fillStyle = '#F7F9F8';
     ctx.fillRect(0, 0, width, height);
 
     // Main Receipt Card
     const cardX = 48;
-    const cardY = 48;
+    const cardY = 44;
     const cardW = width - 96;
-    const cardH = height - 96;
+    const cardH = height - 88;
     ctx.fillStyle = '#FFFFFF';
     roundRectPath(ctx, cardX, cardY, cardW, cardH, 32);
     ctx.fill();
@@ -128,86 +168,124 @@ async function renderReceiptPngDataUrl(booking: BookingRecord): Promise<string |
 
     // Header Banner
     ctx.save();
-    roundRectPath(ctx, cardX, cardY, cardW, 210, 32);
+    roundRectPath(ctx, cardX, cardY, cardW, 200, 32);
     ctx.clip();
     ctx.fillStyle = '#064E3B';
-    ctx.fillRect(cardX, cardY, cardW, 210);
+    ctx.fillRect(cardX, cardY, cardW, 200);
     ctx.restore();
-    // Square bottom corners of header
     ctx.fillStyle = '#064E3B';
-    ctx.fillRect(cardX, cardY + 170, cardW, 40);
-
-    // Load Official Logo & QR Code
-    const [logoImg, qrImg] = await Promise.all([
-      loadImage(`${window.location.origin}/assets/aistudio/WA_1795885522008_61f55a18.jpeg`),
-      captureQrImage(booking.awbNumber),
-    ]);
+    ctx.fillRect(cardX, cardY + 162, cardW, 38);
 
     // Logo Box
     ctx.fillStyle = '#FFFFFF';
-    roundRectPath(ctx, cardX + 40, cardY + 46, 118, 118, 20);
+    roundRectPath(ctx, cardX + 40, cardY + 42, 114, 114, 20);
     ctx.fill();
     if (logoImg) {
-      ctx.drawImage(logoImg, cardX + 48, cardY + 54, 102, 102);
+      ctx.drawImage(logoImg, cardX + 48, cardY + 50, 98, 98);
     }
 
     // Brand Title
     ctx.fillStyle = '#FFFFFF';
-    ctx.font = '800 36px system-ui, -apple-system, sans-serif';
-    ctx.fillText('GRAMREACH LOGISTICS', cardX + 182, cardY + 98);
+    ctx.font = '800 35px system-ui, -apple-system, sans-serif';
+    ctx.fillText('GRAMREACH LOGISTICS', cardX + 178, cardY + 90);
     ctx.fillStyle = '#A7F3D0';
-    ctx.font = '600 20px system-ui, -apple-system, sans-serif';
-    ctx.fillText('Connecting Roots to Reach · Customer Receipt', cardX + 182, cardY + 134);
+    ctx.font = '600 19px system-ui, -apple-system, sans-serif';
+    ctx.fillText('Connecting Roots to Reach · Dual-QR Parcel Receipt', cardX + 178, cardY + 124);
 
-    // Payment Status Badge inside Header
+    // Payment Status Badge
     const paidLabel =
       booking.paymentMethod === 'online' || booking.paymentStatus === 'paid'
         ? 'PAID ONLINE'
         : 'CASH ON DELIVERY';
     ctx.fillStyle = '#16A34A';
-    roundRectPath(ctx, cardX + 182, cardY + 150, 224, 38, 10);
+    roundRectPath(ctx, cardX + 178, cardY + 142, 230, 36, 10);
     ctx.fill();
     ctx.fillStyle = '#FFFFFF';
-    ctx.font = '700 18px system-ui, -apple-system, sans-serif';
-    ctx.fillText(paidLabel, cardX + 198, cardY + 176);
+    ctx.font = '700 17px system-ui, -apple-system, sans-serif';
+    ctx.fillText(paidLabel, cardX + 194, cardY + 166);
 
-    // AWB & QR Highlight Strip
-    let y = cardY + 244;
+    // AWB Highlight Strip
+    let y = cardY + 228;
     ctx.fillStyle = '#ECFDF5';
-    roundRectPath(ctx, cardX + 40, y, cardW - 80, 172, 22);
+    roundRectPath(ctx, cardX + 40, y, cardW - 80, 128, 22);
     ctx.fill();
     ctx.strokeStyle = '#B7E4C7';
     ctx.lineWidth = 2;
     ctx.stroke();
 
     ctx.fillStyle = '#2E5442';
-    ctx.font = '700 18px system-ui, -apple-system, sans-serif';
-    ctx.fillText('AWB / TRACKING NUMBER', cardX + 70, y + 48);
+    ctx.font = '700 17px system-ui, -apple-system, sans-serif';
+    ctx.fillText('AWB / TRACKING NUMBER', cardX + 68, y + 42);
 
     ctx.fillStyle = '#064E3B';
-    ctx.font = '800 40px ui-monospace, SFMono-Regular, monospace';
-    ctx.fillText(booking.awbNumber, cardX + 70, y + 98);
+    ctx.font = '800 38px ui-monospace, SFMono-Regular, monospace';
+    ctx.fillText(booking.awbNumber, cardX + 68, y + 88);
 
+    ctx.textAlign = 'right';
     ctx.fillStyle = '#4A6156';
-    ctx.font = '600 20px ui-monospace, SFMono-Regular, monospace';
-    ctx.fillText(`Booking ID: ${booking.bookingId}`, cardX + 70, y + 138);
+    ctx.font = '600 19px ui-monospace, SFMono-Regular, monospace';
+    ctx.fillText(`Booking: ${booking.bookingId}`, cardX + cardW - 68, y + 72);
+    ctx.textAlign = 'left';
 
-    if (qrImg) {
+    // Dual QR Code Panel (QR 1: Customer Track + QR 2: Merchant Hub Scan)
+    y += 152;
+    const qrBoxW = (cardW - 104) / 2;
+    const qrBoxH = 264;
+
+    // QR 1 Box — Customer Order Tracking
+    ctx.fillStyle = '#F8FBF9';
+    roundRectPath(ctx, cardX + 40, y, qrBoxW, qrBoxH, 22);
+    ctx.fill();
+    ctx.strokeStyle = '#CBE5D5';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    ctx.fillStyle = '#064E3B';
+    ctx.font = '800 18px system-ui, -apple-system, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('QR 1 · CUSTOMER TRACKING', cardX + 40 + qrBoxW / 2, y + 36);
+    if (customerQrImg) {
       ctx.fillStyle = '#FFFFFF';
-      roundRectPath(ctx, cardX + cardW - 216, y + 18, 136, 136, 16);
+      roundRectPath(ctx, cardX + 40 + qrBoxW / 2 - 80, y + 48, 160, 160, 14);
       ctx.fill();
-      ctx.drawImage(qrImg, cardX + cardW - 204, y + 30, 112, 112);
+      ctx.drawImage(customerQrImg, cardX + 40 + qrBoxW / 2 - 72, y + 56, 144, 144);
     }
+    ctx.fillStyle = '#33463D';
+    ctx.font = '600 15px system-ui, -apple-system, sans-serif';
+    ctx.fillText('Scan to track live order status', cardX + 40 + qrBoxW / 2, y + 236);
 
-    // Metadata Row (Date, Service, Est. Delivery)
-    y += 206;
+    // QR 2 Box — Merchant Hub Dispatch Scan
+    const rightQrX = cardX + 40 + qrBoxW + 24;
+    ctx.fillStyle = '#F7F9FB';
+    roundRectPath(ctx, rightQrX, y, qrBoxW, qrBoxH, 22);
+    ctx.fill();
+    ctx.strokeStyle = '#CBD5E1';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    ctx.fillStyle = '#0F1F18';
+    ctx.font = '800 18px system-ui, -apple-system, sans-serif';
+    ctx.fillText('QR 2 · MERCHANT HUB SCAN', rightQrX + qrBoxW / 2, y + 36);
+    if (merchantQrImg) {
+      ctx.fillStyle = '#FFFFFF';
+      roundRectPath(ctx, rightQrX + qrBoxW / 2 - 80, y + 48, 160, 160, 14);
+      ctx.fill();
+      ctx.drawImage(merchantQrImg, rightQrX + qrBoxW / 2 - 72, y + 56, 144, 144);
+    }
+    ctx.fillStyle = '#33463D';
+    ctx.font = '600 15px system-ui, -apple-system, sans-serif';
+    ctx.fillText('For Merchant Hub dispatch & delivery scan', rightQrX + qrBoxW / 2, y + 236);
+    ctx.textAlign = 'left';
+
+    // Metadata Row
+    y += qrBoxH + 34;
     const drawMetaCell = (label: string, val: string, x: number, rowY: number) => {
       ctx.fillStyle = '#6C8277';
-      ctx.font = '700 16px system-ui, -apple-system, sans-serif';
+      ctx.font = '700 15px system-ui, -apple-system, sans-serif';
       ctx.fillText(label.toUpperCase(), x, rowY);
       ctx.fillStyle = '#0F1F18';
-      ctx.font = '700 22px system-ui, -apple-system, sans-serif';
-      ctx.fillText(val, x, rowY + 32);
+      ctx.font = '700 21px system-ui, -apple-system, sans-serif';
+      ctx.fillText(val, x, rowY + 30);
     };
 
     drawMetaCell('Booked On', bookedDate, cardX + 44, y);
@@ -215,7 +293,7 @@ async function renderReceiptPngDataUrl(booking: BookingRecord): Promise<string |
     drawMetaCell('Est. Delivery', booking.estimatedDeliveryDate, cardX + 700, y);
 
     // Divider
-    y += 64;
+    y += 58;
     ctx.strokeStyle = '#E2EAE5';
     ctx.lineWidth = 2;
     ctx.beginPath();
@@ -224,7 +302,7 @@ async function renderReceiptPngDataUrl(booking: BookingRecord): Promise<string |
     ctx.stroke();
 
     // Sender & Receiver Columns
-    y += 42;
+    y += 40;
     const colW = (cardW - 120) / 2;
     const leftX = cardX + 44;
     const rightX = cardX + 44 + colW + 40;
@@ -236,25 +314,25 @@ async function renderReceiptPngDataUrl(booking: BookingRecord): Promise<string |
       startY: number
     ) => {
       ctx.fillStyle = '#16A34A';
-      ctx.font = '700 17px system-ui, -apple-system, sans-serif';
+      ctx.font = '700 16px system-ui, -apple-system, sans-serif';
       ctx.fillText(title.toUpperCase(), x, startY);
 
       ctx.fillStyle = '#0F1F18';
-      ctx.font = '800 24px system-ui, -apple-system, sans-serif';
-      ctx.fillText(addr.contactName, x, startY + 36);
+      ctx.font = '800 23px system-ui, -apple-system, sans-serif';
+      ctx.fillText(addr.contactName, x, startY + 34);
 
       ctx.fillStyle = '#33463D';
-      ctx.font = '500 20px system-ui, -apple-system, sans-serif';
+      ctx.font = '500 19px system-ui, -apple-system, sans-serif';
       const fullAddr = `${addr.houseFlat}, ${addr.streetArea}, ${addr.city}, ${addr.state} - ${addr.pincode}`;
       const lines = wrapText(ctx, fullAddr, colW).slice(0, 4);
-      let lineY = startY + 72;
+      let lineY = startY + 68;
       for (const line of lines) {
         ctx.fillText(line, x, lineY);
-        lineY += 30;
+        lineY += 28;
       }
 
       ctx.fillStyle = '#064E3B';
-      ctx.font = '600 20px ui-monospace, SFMono-Regular, monospace';
+      ctx.font = '600 19px ui-monospace, SFMono-Regular, monospace';
       ctx.fillText(`Phone: ${addr.mobile}`, x, lineY + 8);
     };
 
@@ -262,7 +340,7 @@ async function renderReceiptPngDataUrl(booking: BookingRecord): Promise<string |
     drawAddressBlock('Receiver / Delivery Address', booking.deliveryAddress, rightX, y);
 
     // Divider
-    y += 245;
+    y += 235;
     ctx.strokeStyle = '#E2EAE5';
     ctx.beginPath();
     ctx.moveTo(cardX + 40, y);
@@ -270,35 +348,35 @@ async function renderReceiptPngDataUrl(booking: BookingRecord): Promise<string |
     ctx.stroke();
 
     // Parcel & Charge Breakdown
-    y += 46;
+    y += 44;
     ctx.fillStyle = '#0F1F18';
-    ctx.font = '800 24px system-ui, -apple-system, sans-serif';
+    ctx.font = '800 23px system-ui, -apple-system, sans-serif';
     ctx.fillText('Parcel & Payment Breakdown', cardX + 44, y);
 
-    y += 34;
+    y += 32;
     ctx.fillStyle = '#4A6156';
-    ctx.font = '500 20px system-ui, -apple-system, sans-serif';
+    ctx.font = '500 19px system-ui, -apple-system, sans-serif';
     const parcelMeta = `${booking.parcelSummary.parcelType} · ${booking.parcelSummary.packageCount} Package(s) · Weight: ${formatWeightKg(booking.parcelSummary.actualWeightKg)} KG${booking.parcelSummary.isFragile ? ' · Fragile' : ''}`;
     ctx.fillText(parcelMeta, cardX + 44, y);
 
-    y += 48;
+    y += 46;
     const drawLineItem = (label: string, value: string, highlight = false) => {
       ctx.fillStyle = highlight ? '#15803D' : '#33463D';
-      ctx.font = '500 22px system-ui, -apple-system, sans-serif';
+      ctx.font = '500 21px system-ui, -apple-system, sans-serif';
       ctx.fillText(label, cardX + 44, y);
       ctx.textAlign = 'right';
-      ctx.font = '700 22px ui-monospace, SFMono-Regular, monospace';
+      ctx.font = '700 21px ui-monospace, SFMono-Regular, monospace';
       ctx.fillText(value, cardX + cardW - 44, y);
       ctx.textAlign = 'left';
 
-      y += 20;
+      y += 18;
       ctx.strokeStyle = '#F1F5F3';
       ctx.lineWidth = 1.5;
       ctx.beginPath();
       ctx.moveTo(cardX + 44, y);
       ctx.lineTo(cardX + cardW - 44, y);
       ctx.stroke();
-      y += 38;
+      y += 36;
     };
 
     drawLineItem(
@@ -316,26 +394,26 @@ async function renderReceiptPngDataUrl(booking: BookingRecord): Promise<string |
 
     // Total Payable Box
     ctx.fillStyle = '#064E3B';
-    roundRectPath(ctx, cardX + 40, y + 6, cardW - 80, 88, 20);
+    roundRectPath(ctx, cardX + 40, y + 6, cardW - 80, 84, 20);
     ctx.fill();
 
     ctx.fillStyle = '#D1FAE5';
-    ctx.font = '700 20px system-ui, -apple-system, sans-serif';
+    ctx.font = '700 19px system-ui, -apple-system, sans-serif';
     ctx.fillText(
       `TOTAL AMOUNT (${booking.paymentMethod.toUpperCase()} · ${booking.paymentStatus.replace('_', ' ').toUpperCase()})`,
       cardX + 68,
-      y + 58
+      y + 56
     );
     ctx.textAlign = 'right';
     ctx.fillStyle = '#FFFFFF';
-    ctx.font = '800 34px ui-monospace, SFMono-Regular, monospace';
-    ctx.fillText(formatInr(booking.pricing.totalAmount), cardX + cardW - 68, y + 60);
+    ctx.font = '800 32px ui-monospace, SFMono-Regular, monospace';
+    ctx.fillText(formatInr(booking.pricing.totalAmount), cardX + cardW - 68, y + 58);
     ctx.textAlign = 'left';
 
     // Footer
-    const footerY = cardY + cardH - 36;
+    const footerY = cardY + cardH - 32;
     ctx.fillStyle = '#6C8277';
-    ctx.font = '600 18px system-ui, -apple-system, sans-serif';
+    ctx.font = '600 17px system-ui, -apple-system, sans-serif';
     ctx.fillText('Thank you for shipping with GramReach Logistics.', cardX + 44, footerY);
     ctx.textAlign = 'right';
     ctx.fillText('Your Parcel, Our Responsibility.', cardX + cardW - 44, footerY);
@@ -347,7 +425,7 @@ async function renderReceiptPngDataUrl(booking: BookingRecord): Promise<string |
   }
 }
 
-function buildHtmlReceipt(booking: BookingRecord): string {
+async function buildHtmlReceipt(booking: BookingRecord): Promise<string> {
   const bookedDate = booking.createdAt?.toDate
     ? booking.createdAt.toDate().toLocaleString('en-IN', {
         day: '2-digit',
@@ -357,6 +435,11 @@ function buildHtmlReceipt(booking: BookingRecord): string {
         minute: '2-digit',
       })
     : new Date().toLocaleString('en-IN');
+
+  const [trackQrUrl, merchantQrUrl] = await Promise.all([
+    generateQrDataUrl(buildCustomerTrackQrValue(booking.awbNumber), '#064E3B'),
+    generateQrDataUrl(buildMerchantScanQrValue(booking.bookingId, booking.awbNumber), '#0F1F18'),
+  ]);
 
   return `<!doctype html>
 <html lang="en">
@@ -373,6 +456,8 @@ function buildHtmlReceipt(booking: BookingRecord): string {
     .awb-val { font-size: 18px; font-weight: 700; }
     .section { padding: 22px 28px; border-bottom: 1px solid #eef3f0; }
     .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+    .qr-box { background: #f7f9f8; border: 1px solid #d4e0d9; border-radius: 12px; padding: 14px; text-align: center; }
+    .qr-box img { width: 130px; height: 130px; background: #fff; padding: 6px; border-radius: 8px; }
     .label { font-size: 11px; color: #52685d; text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 4px; }
     .val { font-size: 14px; font-weight: 600; line-height: 1.45; }
     table { width: 100%; border-collapse: collapse; margin-top: 8px; }
@@ -389,12 +474,26 @@ function buildHtmlReceipt(booking: BookingRecord): string {
         <img src="${escapeHtml(window.location.origin)}/assets/aistudio/WA_1795885522008_61f55a18.jpeg" alt="GramReach Logistics" style="height:46px;background:#fff;padding:4px 8px;border-radius:10px;object-fit:contain;" />
         <div>
           <div class="brand">GRAMREACH LOGISTICS</div>
-          <div class="tag">Connecting Roots to Reach · Your Parcel, Our Responsibility.</div>
+          <div class="tag">Connecting Roots to Reach · Dual-QR Parcel Receipt</div>
         </div>
       </div>
       <div class="awb">
         <div style="font-size:11px;opacity:0.8">AWB / TRACKING NO.</div>
         <div class="awb-val">${escapeHtml(booking.awbNumber)}</div>
+      </div>
+    </div>
+    <div class="section">
+      <div class="grid">
+        <div class="qr-box">
+          <div class="label" style="color:#064E3B;font-weight:800;">QR 1 · Customer Order Track</div>
+          ${trackQrUrl ? `<img src="${trackQrUrl}" alt="Customer Tracking QR" />` : ''}
+          <div style="font-size:11px;color:#4a6156;margin-top:6px;">Scan to track shipment live</div>
+        </div>
+        <div class="qr-box">
+          <div class="label" style="color:#0f1f18;font-weight:800;">QR 2 · Merchant Hub Scan</div>
+          ${merchantQrUrl ? `<img src="${merchantQrUrl}" alt="Merchant Hub Scan QR" />` : ''}
+          <div style="font-size:11px;color:#4a6156;margin-top:6px;">Merchant Hub dispatch &amp; delivery scan</div>
+        </div>
       </div>
     </div>
     <div class="section">
@@ -456,7 +555,7 @@ function buildHtmlReceipt(booking: BookingRecord): string {
     </div>
     <div class="footer">
       <span>Standard Doorstep Pickup</span>
-      <span>GramReach Logistics Customer Receipt</span>
+      <span>GramReach Logistics Dual-QR Receipt</span>
     </div>
   </div>
 </body>
@@ -497,7 +596,7 @@ export async function downloadBookingReceipt(booking: BookingRecord): Promise<bo
   }
 
   // Fallback HTML receipt if canvas rendering is unavailable
-  const html = buildHtmlReceipt(booking);
+  const html = await buildHtmlReceipt(booking);
   const htmlFileName = `GramReach-Receipt-${safeAwb}.html`;
   if (window.GramReachAndroid?.saveReceiptBase64) {
     try {

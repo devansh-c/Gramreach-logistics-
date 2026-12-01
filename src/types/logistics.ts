@@ -125,8 +125,11 @@ export interface BookingRecord {
   assignedEmployeeName?: string;
   assignedEmployeePhone?: string;
   estimatedDeliveryDate: string;
-  sourceApp: 'customer_app' | 'merchant_app';
+  sourceApp: 'customer_app' | 'merchant_app' | 'admin_panel';
   cancellationReason?: string;
+  lastHubLocation?: string;
+  lastScannedMerchantId?: string;
+  lastScannedMerchantName?: string;
   createdAt?: Timestamp;
   updatedAt?: Timestamp;
 }
@@ -140,7 +143,7 @@ export interface ShipmentTrackingEvent {
   title: string;
   description: string;
   locationLabel: string;
-  updatedByRole: 'customer' | 'delivery_boy' | 'admin' | 'system';
+  updatedByRole: 'customer' | 'delivery_boy' | 'merchant' | 'admin' | 'system';
   liveGpsLat?: number | null;
   liveGpsLng?: number | null;
   timestamp?: Timestamp;
@@ -171,6 +174,58 @@ export interface EmployeeRecord {
   vehicleNumber?: string;
   isActive: boolean;
   createdAt?: Timestamp;
+}
+
+export interface MerchantProfile {
+  id: string;
+  uid: string;
+  fullName: string;
+  pincode: string;
+  town: string;
+  city: string;
+  aadhaarNumber: string;
+  email: string;
+  mobile?: string;
+  isActive: boolean;
+  isApproved: boolean;
+  createdAt?: Timestamp;
+  updatedAt?: Timestamp;
+}
+
+export type MerchantScanStatus =
+  | 'reached_origin_hub'
+  | 'in_transit'
+  | 'reached_destination_hub'
+  | 'out_for_delivery'
+  | 'delivered';
+
+export interface MerchantScanRecord {
+  id: string;
+  scanId: string;
+  merchantId: string;
+  merchantName: string;
+  merchantTown: string;
+  merchantCity: string;
+  merchantPincode: string;
+  bookingId: string;
+  awbNumber: string;
+  customerId: string;
+  senderName?: string;
+  senderCity?: string;
+  receiverName: string;
+  receiverMobile?: string;
+  receiverAddress?: string;
+  receiverCity: string;
+  receiverPincode: string;
+  parcelType?: string;
+  parcelWeightKg: number;
+  paymentMethod: PaymentMethod;
+  totalAmount: number;
+  scanStatus: MerchantScanStatus;
+  locationLabel: string;
+  note?: string;
+  scannedAt?: Timestamp;
+  updatedAt?: Timestamp;
 }
 
 export interface BranchRecord {

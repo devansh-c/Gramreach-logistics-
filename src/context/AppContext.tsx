@@ -24,7 +24,19 @@ import type {
   SupportTicketRecord,
 } from '../types/logistics';
 
+const VALID_PORTALS: AppPortal[] = ['customer', 'delivery', 'merchant', 'admin'];
+const rawEnvPortal = (
+  (import.meta.env.VITE_APP_PORTAL as string | undefined) || ''
+)
+  .trim()
+  .toLowerCase() as AppPortal;
+
+export const LOCKED_PORTAL: AppPortal | null = VALID_PORTALS.includes(rawEnvPortal)
+  ? rawEnvPortal
+  : null;
+
 function readPortalFromUrl(): AppPortal {
+  if (LOCKED_PORTAL) return LOCKED_PORTAL;
   if (typeof window === 'undefined') return 'customer';
   const p = window.location.pathname.toLowerCase();
   if (p.startsWith('/delivery')) return 'delivery';
@@ -48,6 +60,7 @@ interface AppContextValue {
   publicConfig: PublicConfigResponse | null;
   ratePerKg: number;
   refreshRateConfig: () => Promise<void>;
+  lockedPortal: AppPortal | null;
   activePortal: AppPortal;
   setActivePortal: (portal: AppPortal) => void;
   activeTab: AppTab;
@@ -163,6 +176,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const setActivePortal = useCallback((portal: AppPortal) => {
+    if (LOCKED_PORTAL) {
+      setActivePortalState(LOCKED_PORTAL);
+      return;
+    }
     setActivePortalState(portal);
     const targetPath = portal === 'customer' ? '/' : `/${portal}`;
     if (window.location.pathname !== targetPath) {
@@ -301,6 +318,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         publicConfig,
         ratePerKg,
         refreshRateConfig,
+        lockedPortal: LOCKED_PORTAL,
         activePortal,
         setActivePortal,
         activeTab,

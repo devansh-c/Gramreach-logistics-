@@ -1,8 +1,10 @@
 import { useMemo, useState } from 'react';
+import { QRCodeSVG } from 'qrcode.react';
 import {
   AlertTriangle,
   Download,
   Eye,
+  MapPin,
   Package,
   Truck,
   X,
@@ -10,6 +12,10 @@ import {
 import { useApp } from '../context/AppContext';
 import { cancelCustomerBooking } from '../lib/firestoreService';
 import { downloadBookingReceipt } from '../lib/receipt';
+import {
+  buildCustomerTrackQrValue,
+  buildMerchantScanQrValue,
+} from '../lib/qrPayloads';
 import { StatusIndicator } from './HomeDashboard';
 import type { BookingRecord } from '../types/logistics';
 
@@ -183,6 +189,15 @@ export function MyBookingsScreen() {
                     <span aria-hidden="true">·</span>
                     <span>{b.paymentMethod.toUpperCase()}</span>
                   </div>
+                  {b.lastHubLocation && (
+                    <div className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-[#ECFDF5] px-2.5 py-1 text-[11px] font-semibold text-[#064E3B]">
+                      <MapPin className="h-3 w-3 shrink-0 text-[#16A34A]" />
+                      <span>
+                        Hub Scan: {b.lastHubLocation}
+                        {b.lastScannedMerchantName ? ` (${b.lastScannedMerchantName})` : ''}
+                      </span>
+                    </div>
+                  )}
                 </div>
 
                 <div className="mt-4 flex flex-wrap gap-2 border-t border-[#EEF3F0] pt-4">
@@ -296,6 +311,59 @@ export function MyBookingsScreen() {
                     {selectedBooking.paymentStatus.replace('_', ' ').toUpperCase()})
                   </span>
                   <span className="font-mono tabular-nums">₹{selectedBooking.pricing.totalAmount}</span>
+                </div>
+              </div>
+
+              {selectedBooking.lastHubLocation && (
+                <div className="flex items-start gap-2.5 rounded-2xl border border-[#B7E4C7] bg-[#ECFDF5] p-3.5 text-xs text-[#064E3B]">
+                  <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[#16A34A]" />
+                  <div>
+                    <p className="font-bold">Latest Hub Scan Location</p>
+                    <p className="mt-0.5 font-medium">
+                      {selectedBooking.lastHubLocation}
+                      {selectedBooking.lastScannedMerchantName
+                        ? ` · Scanned by ${selectedBooking.lastScannedMerchantName}`
+                        : ''}
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              {/* Dual QR Codes (Customer Track + Merchant Hub Scan) */}
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="flex flex-col items-center rounded-2xl border border-[#E2EAE5] bg-[#F7F9F8] p-3.5 text-center">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-[#064E3B]">
+                    QR 1 · Customer Order Track
+                  </p>
+                  <div className="mt-2 rounded-xl bg-white p-2">
+                    <QRCodeSVG
+                      value={buildCustomerTrackQrValue(selectedBooking.awbNumber)}
+                      size={92}
+                      fgColor="#064E3B"
+                    />
+                  </div>
+                  <p className="mt-1.5 text-[11px] text-[#52685D]">
+                    Scan to track live order progress
+                  </p>
+                </div>
+
+                <div className="flex flex-col items-center rounded-2xl border border-[#E2EAE5] bg-[#F7F9F8] p-3.5 text-center">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-[#0F1F18]">
+                    QR 2 · Merchant Hub Scan
+                  </p>
+                  <div className="mt-2 rounded-xl bg-white p-2">
+                    <QRCodeSVG
+                      value={buildMerchantScanQrValue(
+                        selectedBooking.bookingId,
+                        selectedBooking.awbNumber
+                      )}
+                      size={92}
+                      fgColor="#0F1F18"
+                    />
+                  </div>
+                  <p className="mt-1.5 text-[11px] text-[#52685D]">
+                    For Merchant Hub dispatch &amp; delivery scan
+                  </p>
                 </div>
               </div>
 

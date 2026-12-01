@@ -64,6 +64,12 @@ service cloud.firestore {
         get(/databases/$(database)/documents/employees/$(request.auth.uid)).data.isActive == true;
     }
 
+    function isActiveMerchant() {
+      return isVerifiedUser() &&
+        exists(/databases/$(database)/documents/merchants/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/merchants/$(request.auth.uid)).data.isActive == true;
+    }
+
     function isValidString(val, minLen, maxLen) {
       return val is string && val.size() >= minLen && val.size() <= maxLen;
     }
@@ -74,6 +80,10 @@ service cloud.firestore {
 
     function isValidPincode(pin) {
       return pin is string && pin.size() == 6 && pin.matches('^[1-9][0-9]{5}$');
+    }
+
+    function isValidAadhaar(num) {
+      return num is string && num.size() == 12 && num.matches('^[0-9]{12}$');
     }
 
     function isValidPhone(phone) {
@@ -175,7 +185,8 @@ service cloud.firestore {
           'parcelSummary', 'pricing', 'pickupSchedule', 'paymentMethod',
           'paymentStatus', 'paymentId', 'status', 'assignedEmployeeId',
           'assignedEmployeeName', 'assignedEmployeePhone', 'estimatedDeliveryDate',
-          'sourceApp', 'cancellationReason', 'createdAt', 'updatedAt'
+          'sourceApp', 'cancellationReason', 'lastHubLocation',
+          'lastScannedMerchantId', 'lastScannedMerchantName', 'createdAt', 'updatedAt'
         ]) &&
         isValidId(data.bookingId) &&
         isValidString(data.awbNumber, 6, 32) &&
@@ -201,8 +212,11 @@ service cloud.firestore {
         isOptionalString(data, 'assignedEmployeeName', 100) &&
         isOptionalString(data, 'assignedEmployeePhone', 20) &&
         isValidString(data.estimatedDeliveryDate, 4, 40) &&
-        data.sourceApp in ['customer_app', 'merchant_app'] &&
+        data.sourceApp in ['customer_app', 'merchant_app', 'admin_panel'] &&
         isOptionalString(data, 'cancellationReason', 250) &&
+        isOptionalString(data, 'lastHubLocation', 180) &&
+        isOptionalString(data, 'lastScannedMerchantId', 128) &&
+        isOptionalString(data, 'lastScannedMerchantName', 100) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
@@ -228,8 +242,8 @@ service cloud.firestore {
         ] &&
         isValidString(data.title, 2, 100) &&
         isValidString(data.description, 2, 300) &&
-        isValidString(data.locationLabel, 2, 150) &&
-        data.updatedByRole in ['customer', 'delivery_boy', 'admin', 'system'] &&
+        isValidString(data.locationLabel, 2, 180) &&
+        data.updatedByRole in ['customer', 'delivery_boy', 'merchant', 'admin', 'system'] &&
         (!('liveGpsLat' in data) || data.liveGpsLat == null || (data.liveGpsLat is number && data.liveGpsLat >= -90 && data.liveGpsLat <= 90)) &&
         (!('liveGpsLng' in data) || data.liveGpsLng == null || (data.liveGpsLng is number && data.liveGpsLng >= -180 && data.liveGpsLng <= 180)) &&
         data.timestamp is timestamp;
@@ -428,6 +442,78 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
+    function isValidMerchant(data) {
+      return data.keys().hasAll([
+          'uid', 'fullName', 'pincode', 'town', 'city',
+          'aadhaarNumber', 'email', 'isActive', 'isApproved',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'fullName', 'pincode', 'town', 'city',
+          'aadhaarNumber', 'email', 'mobile', 'isActive', 'isApproved',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.uid) &&
+        isValidString(data.fullName, 2, 100) &&
+        isValidPincode(data.pincode) &&
+        isValidString(data.town, 2, 100) &&
+        isValidString(data.city, 2, 80) &&
+        isValidAadhaar(data.aadhaarNumber) &&
+        isValidString(data.email, 5, 160) &&
+        (!('mobile' in data) || data.mobile == null || data.mobile == '' || isValidPhone(data.mobile)) &&
+        data.isActive is bool &&
+        data.isApproved is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMerchantScan(data) {
+      return data.keys().hasAll([
+          'scanId', 'merchantId', 'merchantName', 'merchantTown', 'merchantCity',
+          'merchantPincode', 'bookingId', 'awbNumber', 'customerId',
+          'receiverName', 'receiverCity', 'receiverPincode',
+          'parcelWeightKg', 'paymentMethod', 'totalAmount',
+          'scanStatus', 'locationLabel', 'scannedAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'scanId', 'merchantId', 'merchantName', 'merchantTown', 'merchantCity',
+          'merchantPincode', 'bookingId', 'awbNumber', 'customerId',
+          'senderName', 'senderCity', 'receiverName', 'receiverMobile',
+          'receiverAddress', 'receiverCity', 'receiverPincode',
+          'parcelType', 'parcelWeightKg', 'paymentMethod', 'totalAmount',
+          'scanStatus', 'locationLabel', 'note', 'scannedAt', 'updatedAt'
+        ]) &&
+        isValidId(data.scanId) &&
+        isValidId(data.merchantId) &&
+        isValidString(data.merchantName, 2, 100) &&
+        isValidString(data.merchantTown, 2, 100) &&
+        isValidString(data.merchantCity, 2, 80) &&
+        isValidPincode(data.merchantPincode) &&
+        isValidId(data.bookingId) &&
+        isValidString(data.awbNumber, 6, 32) &&
+        data.awbNumber.matches('^[A-Z0-9\\-]+$') &&
+        isValidId(data.customerId) &&
+        isOptionalString(data, 'senderName', 100) &&
+        isOptionalString(data, 'senderCity', 80) &&
+        isValidString(data.receiverName, 2, 100) &&
+        isOptionalString(data, 'receiverMobile', 20) &&
+        isOptionalString(data, 'receiverAddress', 300) &&
+        isValidString(data.receiverCity, 2, 80) &&
+        isValidPincode(data.receiverPincode) &&
+        isOptionalString(data, 'parcelType', 80) &&
+        data.parcelWeightKg is number && data.parcelWeightKg > 0 && data.parcelWeightKg <= 5000 &&
+        data.paymentMethod in ['online', 'cod'] &&
+        data.totalAmount is number && data.totalAmount >= 0 && data.totalAmount <= 500000 &&
+        data.scanStatus in [
+          'reached_origin_hub', 'in_transit', 'reached_destination_hub',
+          'out_for_delivery', 'delivered'
+        ] &&
+        isValidString(data.locationLabel, 2, 180) &&
+        isOptionalString(data, 'note', 300) &&
+        data.scannedAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
     // =========================================================================
     // 1. CUSTOMERS (Strict PII Isolation)
     // =========================================================================
@@ -494,9 +580,9 @@ service cloud.firestore {
       allow create: if isVerifiedUser() &&
         isValidId(parcelId) &&
         isValidParcel(incoming()) &&
-        incoming().customerId == request.auth.uid &&
         incoming().createdAt == request.time &&
-        existsAfter(/databases/$(database)/documents/bookings/$(incoming().bookingId));
+        existsAfter(/databases/$(database)/documents/bookings/$(incoming().bookingId)) &&
+        (incoming().customerId == request.auth.uid || isAdmin());
       allow update: if isAdmin() && isValidId(parcelId) && isValidParcel(incoming());
       allow delete: if isAdmin() && isValidId(parcelId);
     }
@@ -508,51 +594,72 @@ service cloud.firestore {
       allow get: if isSignedIn() && isValidId(bookingId) && (
         existing().customerId == request.auth.uid ||
         existing().assignedEmployeeId == request.auth.uid ||
+        isActiveMerchant() ||
         isAdmin()
       );
       allow list: if isSignedIn() && (
         existing().customerId == request.auth.uid ||
         existing().assignedEmployeeId == request.auth.uid ||
+        existing().lastScannedMerchantId == request.auth.uid ||
         isAdminByToken()
       );
       allow create: if isVerifiedUser() &&
         isValidId(bookingId) &&
         isValidBooking(incoming()) &&
         incoming().bookingId == bookingId &&
-        incoming().customerId == request.auth.uid &&
-        incoming().status == 'booking_confirmed' &&
-        incoming().sourceApp in ['customer_app', 'merchant_app'] &&
-        ((incoming().paymentMethod == 'cod' && incoming().paymentStatus == 'cod_pending') ||
-         (incoming().paymentMethod == 'online' && incoming().paymentStatus == 'paid')) &&
-        !('assignedEmployeeId' in incoming()) &&
         incoming().createdAt == request.time &&
-        incoming().updatedAt == request.time;
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (incoming().customerId == request.auth.uid &&
+            incoming().status == 'booking_confirmed' &&
+            incoming().sourceApp in ['customer_app', 'merchant_app'] &&
+            ((incoming().paymentMethod == 'cod' && incoming().paymentStatus == 'cod_pending') ||
+             (incoming().paymentMethod == 'online' && incoming().paymentStatus == 'paid')) &&
+            !('assignedEmployeeId' in incoming()))
+        );
       allow update: if isVerifiedUser() &&
         isValidId(bookingId) &&
         isValidBooking(incoming()) &&
         incoming().bookingId == existing().bookingId &&
-        incoming().awbNumber == existing().awbNumber &&
-        incoming().idempotencyKey == existing().idempotencyKey &&
-        incoming().customerId == existing().customerId &&
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time && (
           isAdmin() ||
           // Customer Action: Cancel own booking ONLY before parcel is picked up (terminal-locked otherwise)
           (existing().customerId == request.auth.uid &&
+            incoming().awbNumber == existing().awbNumber &&
+            incoming().idempotencyKey == existing().idempotencyKey &&
+            incoming().customerId == existing().customerId &&
             existing().status in ['booking_confirmed', 'pickup_assigned'] &&
             incoming().status == 'cancelled' &&
             incoming().diff(existing()).affectedKeys().hasOnly(['status', 'cancellationReason', 'updatedAt'])) ||
-          // Future Delivery Boy App Action: Advance status on assigned active booking
+          // Delivery Boy App Action: Advance status on assigned active booking
           (existing().assignedEmployeeId == request.auth.uid &&
+            incoming().awbNumber == existing().awbNumber &&
+            incoming().idempotencyKey == existing().idempotencyKey &&
+            incoming().customerId == existing().customerId &&
             !(existing().status in ['delivered', 'cancelled']) &&
             isActiveEmployee() &&
-            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'paymentStatus', 'updatedAt']))
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'paymentStatus', 'updatedAt'])) ||
+          // Merchant Hub QR Scan Action: Update hub location & transit/delivery stage
+          (isActiveMerchant() &&
+            incoming().awbNumber == existing().awbNumber &&
+            incoming().idempotencyKey == existing().idempotencyKey &&
+            incoming().customerId == existing().customerId &&
+            !(existing().status in ['delivered', 'cancelled']) &&
+            incoming().status in [
+              'reached_origin_hub', 'in_transit', 'reached_destination_hub',
+              'out_for_delivery', 'delivered'
+            ] &&
+            incoming().lastScannedMerchantId == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'lastHubLocation', 'lastScannedMerchantId', 'lastScannedMerchantName', 'updatedAt'
+            ]))
         );
       allow delete: if isAdmin() && isValidId(bookingId);
     }
 
     // =========================================================================
-    // 5. SHIPMENT TRACKING (Real-Time Milestones & Authenticated Employee GPS)
+    // 5. SHIPMENT TRACKING (Real-Time Milestones & Authenticated Scans)
     // =========================================================================
     match /shipment_tracking/{trackingId} {
       allow get: if isSignedIn() && isValidId(trackingId) && (existing().customerId == request.auth.uid || isAdmin());
@@ -569,10 +676,21 @@ service cloud.firestore {
             !('liveGpsLat' in incoming()) &&
             !('liveGpsLng' in incoming()) &&
             existsAfter(/databases/$(database)/documents/bookings/$(incoming().bookingId))) ||
-          // Future Delivery Boy App may push genuine GPS scan events for assigned booking
+          // Delivery Boy App may push genuine GPS scan events for assigned booking
           (incoming().updatedByRole == 'delivery_boy' &&
             isActiveEmployee() &&
-            get(/databases/$(database)/documents/bookings/$(incoming().bookingId)).data.assignedEmployeeId == request.auth.uid)
+            get(/databases/$(database)/documents/bookings/$(incoming().bookingId)).data.assignedEmployeeId == request.auth.uid) ||
+          // Active Merchant App may push hub scan milestones when scanning Receipt Merchant QR
+          (incoming().updatedByRole == 'merchant' &&
+            isActiveMerchant() &&
+            incoming().status in [
+              'reached_origin_hub', 'in_transit', 'reached_destination_hub',
+              'out_for_delivery', 'delivered'
+            ] &&
+            !('liveGpsLat' in incoming()) &&
+            !('liveGpsLng' in incoming()) &&
+            exists(/databases/$(database)/documents/bookings/$(incoming().bookingId)) &&
+            get(/databases/$(database)/documents/bookings/$(incoming().bookingId)).data.customerId == incoming().customerId)
         );
       allow update, delete: if isAdmin() && isValidId(trackingId);
     }
@@ -594,11 +712,11 @@ service cloud.firestore {
       allow create: if isVerifiedUser() &&
         isValidId(requestId) &&
         isValidPickupRequest(incoming()) &&
-        incoming().customerId == request.auth.uid &&
         incoming().status == 'requested' &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time &&
-        existsAfter(/databases/$(database)/documents/bookings/$(incoming().bookingId));
+        existsAfter(/databases/$(database)/documents/bookings/$(incoming().bookingId)) &&
+        (incoming().customerId == request.auth.uid || isAdmin());
       allow update: if isVerifiedUser() &&
         isValidId(requestId) &&
         isValidPickupRequest(incoming()) &&
@@ -665,12 +783,14 @@ service cloud.firestore {
       allow create: if isVerifiedUser() &&
         isValidId(paymentId) &&
         isValidPayment(incoming()) &&
-        incoming().customerId == request.auth.uid &&
-        ((incoming().method == 'cod' && incoming().gateway == 'cod' && incoming().status == 'cod_pending') ||
-         (incoming().method == 'online' && incoming().gateway == 'razorpay' && incoming().status == 'paid' && incoming().verifiedServerSide == true)) &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time &&
-        existsAfter(/databases/$(database)/documents/bookings/$(incoming().bookingId));
+        existsAfter(/databases/$(database)/documents/bookings/$(incoming().bookingId)) && (
+          isAdmin() ||
+          (incoming().customerId == request.auth.uid &&
+            ((incoming().method == 'cod' && incoming().gateway == 'cod' && incoming().status == 'cod_pending') ||
+             (incoming().method == 'online' && incoming().gateway == 'razorpay' && incoming().status == 'paid' && incoming().verifiedServerSide == true)))
+        );
       allow update: if isAdmin() && isValidId(paymentId) && isValidPayment(incoming()) && incoming().updatedAt == request.time;
       allow delete: if isAdmin() && isValidId(paymentId);
     }
@@ -687,6 +807,11 @@ service cloud.firestore {
         incoming().createdAt == request.time && (
           isAdmin() ||
           (isActiveEmployee() && incoming().isRead == false) ||
+          (isActiveMerchant() &&
+            incoming().isRead == false &&
+            incoming().eventType in ['reached_hub', 'in_transit', 'out_for_delivery', 'delivered'] &&
+            exists(/databases/$(database)/documents/bookings/$(incoming().bookingId)) &&
+            get(/databases/$(database)/documents/bookings/$(incoming().bookingId)).data.customerId == incoming().customerId) ||
           (incoming().customerId == request.auth.uid &&
             incoming().eventType in ['booking_confirmed', 'payment_successful', 'booking_cancelled'] &&
             incoming().isRead == false)
@@ -781,6 +906,76 @@ service cloud.firestore {
       allow get: if isSignedIn() && isValidId(adminId) && (isOwner(adminId) || isAdmin());
       allow list: if isAdminByToken();
       allow create, update, delete: if isAdmin() && isValidId(adminId);
+    }
+
+    // =========================================================================
+    // 16. MERCHANTS KYC & MERCHANT QR SCAN HISTORY
+    // =========================================================================
+    match /merchants/{merchantId} {
+      allow get: if isSignedIn() && isValidId(merchantId) && (isOwner(merchantId) || isAdmin());
+      allow list: if isAdminByToken();
+      allow create: if isVerifiedUser() &&
+        isValidId(merchantId) &&
+        isOwner(merchantId) &&
+        isValidMerchant(incoming()) &&
+        incoming().uid == merchantId &&
+        incoming().isActive == true &&
+        incoming().isApproved == true &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() &&
+        isValidId(merchantId) &&
+        isValidMerchant(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (isOwner(merchantId) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'fullName', 'pincode', 'town', 'city', 'aadhaarNumber', 'email', 'mobile', 'updatedAt'
+            ]))
+        );
+      allow delete: if isAdmin() && isValidId(merchantId);
+    }
+
+    match /merchant_scans/{scanId} {
+      allow get: if isSignedIn() && isValidId(scanId) && (
+        existing().merchantId == request.auth.uid ||
+        existing().customerId == request.auth.uid ||
+        isAdmin()
+      );
+      allow list: if isSignedIn() && (
+        existing().merchantId == request.auth.uid ||
+        existing().customerId == request.auth.uid ||
+        isAdminByToken()
+      );
+      allow create: if isVerifiedUser() &&
+        isValidId(scanId) &&
+        isValidMerchantScan(incoming()) &&
+        incoming().scanId == scanId &&
+        incoming().scannedAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/bookings/$(incoming().bookingId)) && (
+          isAdmin() ||
+          (isActiveMerchant() && incoming().merchantId == request.auth.uid)
+        );
+      allow update: if isVerifiedUser() &&
+        isValidId(scanId) &&
+        isValidMerchantScan(incoming()) &&
+        incoming().scanId == existing().scanId &&
+        incoming().merchantId == existing().merchantId &&
+        incoming().bookingId == existing().bookingId &&
+        incoming().customerId == existing().customerId &&
+        incoming().scannedAt == existing().scannedAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (isActiveMerchant() &&
+            existing().merchantId == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'scanStatus', 'locationLabel', 'note', 'updatedAt'
+            ]))
+        );
+      allow delete: if isAdmin() && isValidId(scanId);
     }
 
     // Startup connection check document

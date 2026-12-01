@@ -444,6 +444,12 @@ export function HomeDashboard() {
                       {b.serviceName} · {b.parcelSummary.actualWeightKg} KG · {formatInr(b.pricing.totalAmount)} (
                       {b.paymentMethod.toUpperCase()})
                     </p>
+                    {b.lastHubLocation && (
+                      <p className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-[#064E3B]">
+                        <MapPin className="h-3 w-3 text-[#16A34A]" />
+                        Hub: {b.lastHubLocation}
+                      </p>
+                    )}
                   </div>
                   <button
                     type="button"

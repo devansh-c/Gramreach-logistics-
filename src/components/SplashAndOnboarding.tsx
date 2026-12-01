@@ -41,7 +41,13 @@ const SLIDES: OnboardingSlide[] = [
   },
 ];
 
-export function SplashScreen({ onFinish }: { onFinish: () => void }) {
+export function SplashScreen({
+  onFinish,
+  portalSubtitle,
+}: {
+  onFinish: () => void;
+  portalSubtitle?: string;
+}) {
   useEffect(() => {
     const timer = setTimeout(onFinish, 1450);
     return () => clearTimeout(timer);
@@ -64,7 +70,7 @@ export function SplashScreen({ onFinish }: { onFinish: () => void }) {
           <GramReachFullLogo className="h-24 sm:h-28" framed />
         </div>
         <h1 className="font-display text-2xl font-extrabold tracking-tight sm:text-3xl">
-          GRAMREACH LOGISTICS
+          {portalSubtitle ? `GRAMREACH ${portalSubtitle.toUpperCase()}` : 'GRAMREACH LOGISTICS'}
         </h1>
         <p className="mt-2 text-sm font-medium text-emerald-100/90 sm:text-base">
           Connecting Roots to Reach · Your Parcel, Our Responsibility.

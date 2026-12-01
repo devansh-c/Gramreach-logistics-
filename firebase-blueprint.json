@@ -315,11 +315,23 @@
         },
         "sourceApp": {
           "type": "string",
-          "enum": ["customer_app", "merchant_app"]
+          "enum": ["customer_app", "merchant_app", "admin_panel"]
         },
         "cancellationReason": {
           "type": "string",
           "maxLength": 250
+        },
+        "lastHubLocation": {
+          "type": "string",
+          "maxLength": 180
+        },
+        "lastScannedMerchantId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "lastScannedMerchantName": {
+          "type": "string",
+          "maxLength": 100
         },
         "createdAt": {
           "type": "string",
@@ -400,7 +412,7 @@
         },
         "updatedByRole": {
           "type": "string",
-          "enum": ["customer", "delivery_boy", "admin", "system"]
+          "enum": ["customer", "delivery_boy", "merchant", "admin", "system"]
         },
         "liveGpsLat": {
           "type": "number"
@@ -1002,12 +1014,237 @@
         }
       },
       "required": ["supportPhone", "whatsappNumber", "supportEmail", "updatedAt"]
+    },
+    "Merchant": {
+      "title": "Merchant",
+      "description": "Registered merchant / regional hub partner profile with KYC details visible to Admin.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fullName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "pincode": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 6,
+          "pattern": "^[1-9][0-9]{5}$"
+        },
+        "town": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "city": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "aadhaarNumber": {
+          "type": "string",
+          "minLength": 12,
+          "maxLength": 12,
+          "pattern": "^[0-9]{12}$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 160
+        },
+        "mobile": {
+          "type": "string",
+          "maxLength": 20,
+          "pattern": "^\\+?[0-9]{10,15}$"
+        },
+        "isActive": {
+          "type": "boolean"
+        },
+        "isApproved": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "fullName",
+        "pincode",
+        "town",
+        "city",
+        "aadhaarNumber",
+        "email",
+        "isActive",
+        "isApproved",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MerchantScan": {
+      "title": "MerchantScan",
+      "description": "Parcel QR scan record logged in a merchant's hub processing and delivery history.",
+      "type": "object",
+      "properties": {
+        "scanId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "merchantId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "merchantName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "merchantTown": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "merchantCity": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "merchantPincode": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 6,
+          "pattern": "^[1-9][0-9]{5}$"
+        },
+        "bookingId": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "awbNumber": {
+          "type": "string",
+          "maxLength": 32,
+          "pattern": "^[A-Z0-9\\-]+$"
+        },
+        "customerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "senderName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "senderCity": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "receiverName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "receiverMobile": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "receiverAddress": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "receiverCity": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "receiverPincode": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 6,
+          "pattern": "^[1-9][0-9]{5}$"
+        },
+        "parcelType": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "parcelWeightKg": {
+          "type": "number"
+        },
+        "paymentMethod": {
+          "type": "string",
+          "enum": ["online", "cod"]
+        },
+        "totalAmount": {
+          "type": "number"
+        },
+        "scanStatus": {
+          "type": "string",
+          "enum": [
+            "reached_origin_hub",
+            "in_transit",
+            "reached_destination_hub",
+            "out_for_delivery",
+            "delivered"
+          ]
+        },
+        "locationLabel": {
+          "type": "string",
+          "maxLength": 180
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "scannedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "scanId",
+        "merchantId",
+        "merchantName",
+        "merchantTown",
+        "merchantCity",
+        "merchantPincode",
+        "bookingId",
+        "awbNumber",
+        "customerId",
+        "receiverName",
+        "receiverCity",
+        "receiverPincode",
+        "parcelWeightKg",
+        "paymentMethod",
+        "totalAmount",
+        "scanStatus",
+        "locationLabel",
+        "scannedAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
     "/customers/{customerId}": {
       "schema": { "$ref": "#/entities/Customer" },
       "description": "Private customer profiles strictly accessible to the owning customer or admin."
+    },
+    "/merchants/{merchantId}": {
+      "schema": { "$ref": "#/entities/Merchant" },
+      "description": "Registered merchant KYC profiles (name, pincode, town, city, Aadhaar, email) strictly accessible to owner and admin."
+    },
+    "/merchant_scans/{scanId}": {
+      "schema": { "$ref": "#/entities/MerchantScan" },
+      "description": "Merchant QR scan history tracking parcels scanned at regional hubs for delivery."
     },
     "/addresses/{addressId}": {
       "schema": { "$ref": "#/entities/Address" },
@@ -1019,7 +1256,7 @@
     },
     "/bookings/{bookingId}": {
       "schema": { "$ref": "#/entities/Booking" },
-      "description": "Core parcel bookings accessible to owning customer, assigned employee, and admin."
+      "description": "Core parcel bookings accessible to owning customer, assigned employee, scanning merchant, and admin."
     },
     "/shipment_tracking/{trackingId}": {
       "schema": { "$ref": "#/entities/ShipmentTracking" },

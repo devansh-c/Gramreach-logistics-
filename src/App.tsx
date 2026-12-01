@@ -4,6 +4,7 @@ import {
   Bell,
   ClipboardList,
   Home,
+  LogOut,
   MapPin,
   PackagePlus,
   ShieldCheck,
@@ -58,6 +59,7 @@ function MainShell() {
   const {
     user,
     profile,
+    lockedPortal,
     activePortal,
     setActivePortal,
     activeTab,
@@ -68,11 +70,15 @@ function MainShell() {
     setShowAuthModal,
     needsProfileCompletion,
     mapsQuotaExceeded,
+    logout,
     toast,
   } = useApp();
 
   const [showSplash, setShowSplash] = useState(true);
   const [showOnboarding, setShowOnboarding] = useState(false);
+  const [showAccountMenu, setShowAccountMenu] = useState(false);
+
+  const isLockedPortal = Boolean(lockedPortal);
 
   useEffect(() => {
     try {
@@ -92,10 +98,15 @@ function MainShell() {
     setShowOnboarding(false);
   };
 
+  const activePortalMeta = PORTALS.find((p) => p.id === activePortal) || PORTALS[0];
+
   if (showSplash) {
     return (
       <AnimatePresence>
-        <SplashScreen onFinish={() => setShowSplash(false)} />
+        <SplashScreen
+          portalSubtitle={isLockedPortal ? activePortalMeta.shortLabel : undefined}
+          onFinish={() => setShowSplash(false)}
+        />
       </AnimatePresence>
     );
   }
@@ -110,8 +121,6 @@ function MainShell() {
     .join('')
     .slice(0, 2)
     .toUpperCase();
-
-  const activePortalMeta = PORTALS.find((p) => p.id === activePortal) || PORTALS[0];
 
   return (
     <div className="min-h-screen bg-[#F7F9F8] text-[#0F1F18]">
@@ -141,41 +150,52 @@ function MainShell() {
             <button
               type="button"
               onClick={() => {
-                setActivePortal('customer');
-                setActiveTab('home');
+                if (!isLockedPortal) setActivePortal('customer');
+                if (activePortal === 'customer') setActiveTab('home');
               }}
               className="block w-full text-left"
             >
               <GramReachFullLogo className="h-14" />
             </button>
 
-            {/* 4-App Ecosystem Switcher */}
-            <div className="mt-6">
-              <p className="mb-2 px-1 text-[10px] font-bold uppercase tracking-wider text-[#6C8277]">
-                GramReach Apps
-              </p>
-              <div className="grid grid-cols-2 gap-1.5">
-                {PORTALS.map((portal) => {
-                  const Icon = portal.icon;
-                  const active = activePortal === portal.id;
-                  return (
-                    <button
-                      key={portal.id}
-                      type="button"
-                      onClick={() => setActivePortal(portal.id)}
-                      className={`flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border px-2 text-xs font-bold transition-colors ${
-                        active
-                          ? 'border-[#16A34A] bg-[#ECFDF5] text-[#064E3B]'
-                          : 'border-[#E2EAE5] bg-[#F7F9F8] text-[#4A6156] hover:border-[#16A34A] hover:text-[#064E3B]'
-                      }`}
-                    >
-                      <Icon className="h-3.5 w-3.5 shrink-0" />
-                      <span className="truncate">{portal.shortLabel}</span>
-                    </button>
-                  );
-                })}
+            {isLockedPortal ? (
+              <div className="mt-5 rounded-2xl border border-[#CBE5D5] bg-[#ECFDF5] px-3.5 py-2.5">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-[#15803D]">
+                  Dedicated App
+                </p>
+                <p className="mt-0.5 font-display text-sm font-extrabold text-[#064E3B]">
+                  {activePortalMeta.label}
+                </p>
               </div>
-            </div>
+            ) : (
+              /* 4-App Ecosystem Switcher (Web Multi-Portal Mode) */
+              <div className="mt-6">
+                <p className="mb-2 px-1 text-[10px] font-bold uppercase tracking-wider text-[#6C8277]">
+                  GramReach Apps
+                </p>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {PORTALS.map((portal) => {
+                    const Icon = portal.icon;
+                    const active = activePortal === portal.id;
+                    return (
+                      <button
+                        key={portal.id}
+                        type="button"
+                        onClick={() => setActivePortal(portal.id)}
+                        className={`flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl border px-2 text-xs font-bold transition-colors ${
+                          active
+                            ? 'border-[#16A34A] bg-[#ECFDF5] text-[#064E3B]'
+                            : 'border-[#E2EAE5] bg-[#F7F9F8] text-[#4A6156] hover:border-[#16A34A] hover:text-[#064E3B]'
+                        }`}
+                      >
+                        <Icon className="h-3.5 w-3.5 shrink-0" />
+                        <span className="truncate">{portal.shortLabel}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             {activePortal === 'customer' && (
               <nav className="mt-6 space-y-1.5" aria-label="Primary navigation">
@@ -205,22 +225,41 @@ function MainShell() {
             )}
           </div>
 
-          <div className="rounded-2xl bg-[#F7F9F8] p-4">
-            <p className="text-xs font-bold text-[#064E3B]">Need help with a parcel?</p>
-            <p className="mt-1 text-[11px] text-[#52685D]">
-              Call customer care or chat on WhatsApp anytime.
-            </p>
-            <button
-              type="button"
-              onClick={() => {
-                setActivePortal('customer');
-                setActiveTab('profile');
-              }}
-              className="mt-3 min-h-[38px] w-full rounded-xl border border-[#D4E0D9] bg-white text-xs font-semibold text-[#064E3B] hover:bg-[#ECFDF5]"
-            >
-              Open Support Hub
-            </button>
-          </div>
+          {activePortal === 'customer' ? (
+            <div className="rounded-2xl bg-[#F7F9F8] p-4">
+              <p className="text-xs font-bold text-[#064E3B]">Need help with a parcel?</p>
+              <p className="mt-1 text-[11px] text-[#52685D]">
+                Call customer care or chat on WhatsApp anytime.
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  if (!isLockedPortal) setActivePortal('customer');
+                  setActiveTab('profile');
+                }}
+                className="mt-3 min-h-[38px] w-full rounded-xl border border-[#D4E0D9] bg-white text-xs font-semibold text-[#064E3B] hover:bg-[#ECFDF5]"
+              >
+                Open Support Hub
+              </button>
+            </div>
+          ) : (
+            <div className="rounded-2xl bg-[#F7F9F8] p-4">
+              <p className="text-xs font-bold text-[#064E3B]">{activePortalMeta.label}</p>
+              <p className="mt-1 truncate text-[11px] text-[#52685D]">
+                {user?.email || 'Not signed in'}
+              </p>
+              {user && (
+                <button
+                  type="button"
+                  onClick={() => void logout()}
+                  className="mt-3 inline-flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-xl border border-red-200 bg-red-50 text-xs font-semibold text-red-700 hover:bg-red-100"
+                >
+                  <LogOut className="h-3.5 w-3.5" />
+                  Sign Out
+                </button>
+              )}
+            </div>
+          )}
         </aside>
 
         {/* Main Column */}
@@ -231,15 +270,22 @@ function MainShell() {
               <button
                 type="button"
                 onClick={() => {
-                  setActivePortal('customer');
-                  setActiveTab('home');
+                  if (!isLockedPortal) setActivePortal('customer');
+                  if (activePortal === 'customer') setActiveTab('home');
                 }}
                 className="flex items-center gap-2"
               >
                 <BrandMark size={34} />
-                <span className="font-display text-sm font-extrabold tracking-tight text-[#064E3B] whitespace-nowrap">
-                  GRAMREACH
-                </span>
+                <div className="text-left leading-tight">
+                  <span className="block font-display text-sm font-extrabold tracking-tight text-[#064E3B] whitespace-nowrap">
+                    GRAMREACH
+                  </span>
+                  {isLockedPortal && (
+                    <span className="block text-[10px] font-bold uppercase tracking-wider text-[#16A34A]">
+                      {activePortalMeta.shortLabel}
+                    </span>
+                  )}
+                </div>
               </button>
             </div>
 
@@ -251,53 +297,82 @@ function MainShell() {
               </span>
             </div>
 
-            <div className="flex items-center gap-2">
-              {/* Mobile 4-App Portal Switcher */}
-              <div className="lg:hidden">
-                <CustomSelect
-                  ariaLabel="Switch GramReach App"
-                  title="Switch GramReach App"
-                  value={activePortal}
-                  onChange={(val) => setActivePortal(val as AppPortal)}
-                  options={PORTALS.map((p) => ({ value: p.id, label: `${p.shortLabel} App` }))}
-                  className="h-9 rounded-xl border border-[#D4E0D9] bg-[#F7F9F8] px-2.5 text-xs font-bold text-[#064E3B] hover:border-[#16A34A]"
-                />
-              </div>
+            <div className="relative flex items-center gap-2">
+              {/* Mobile 4-App Portal Switcher (hidden in standalone APK builds) */}
+              {!isLockedPortal && (
+                <div className="lg:hidden">
+                  <CustomSelect
+                    ariaLabel="Switch GramReach App"
+                    title="Switch GramReach App"
+                    value={activePortal}
+                    onChange={(val) => setActivePortal(val as AppPortal)}
+                    options={PORTALS.map((p) => ({ value: p.id, label: `${p.shortLabel} App` }))}
+                    className="h-9 rounded-xl border border-[#D4E0D9] bg-[#F7F9F8] px-2.5 text-xs font-bold text-[#064E3B] hover:border-[#16A34A]"
+                  />
+                </div>
+              )}
 
-              <button
-                type="button"
-                onClick={() => setShowNotificationsDrawer(true)}
-                aria-label="Open notifications"
-                className="relative flex h-10 w-10 items-center justify-center rounded-xl text-[#064E3B] transition-colors hover:bg-[#EEF3F0]"
-              >
-                <Bell className="h-5 w-5" />
-                {unreadNotificationsCount > 0 && (
-                  <span className="absolute right-1.5 top-1.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#16A34A] px-1 font-mono text-[10px] font-bold text-white">
-                    {unreadNotificationsCount > 9 ? '9+' : unreadNotificationsCount}
+              {activePortal === 'customer' && (
+                <button
+                  type="button"
+                  onClick={() => setShowNotificationsDrawer(true)}
+                  aria-label="Open notifications"
+                  className="relative flex h-10 w-10 items-center justify-center rounded-xl text-[#064E3B] transition-colors hover:bg-[#EEF3F0]"
+                >
+                  <Bell className="h-5 w-5" />
+                  {unreadNotificationsCount > 0 && (
+                    <span className="absolute right-1.5 top-1.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-[#16A34A] px-1 font-mono text-[10px] font-bold text-white">
+                      {unreadNotificationsCount > 9 ? '9+' : unreadNotificationsCount}
+                    </span>
+                  )}
+                </button>
+              )}
+
+              {(user || activePortal !== 'merchant') && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!user) {
+                      setShowAuthModal(true);
+                      return;
+                    }
+                    if (activePortal === 'customer') {
+                      setActiveTab('profile');
+                    } else {
+                      setShowAccountMenu((v) => !v);
+                    }
+                  }}
+                  aria-label={user ? 'Open account menu' : 'Sign in'}
+                  className="flex h-10 items-center gap-2 rounded-xl bg-[#ECFDF5] px-2.5 text-xs font-bold text-[#064E3B] transition-colors hover:bg-[#D1FAE5]"
+                >
+                  <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-[#064E3B] text-[11px] font-bold text-white">
+                    {initials}
                   </span>
-                )}
-              </button>
+                  <span className="hidden sm:inline whitespace-nowrap">
+                    {user ? profile?.fullName?.split(' ')[0] || 'Account' : 'Sign In'}
+                  </span>
+                </button>
+              )}
 
-              <button
-                type="button"
-                onClick={() => {
-                  if (user) {
-                    setActivePortal('customer');
-                    setActiveTab('profile');
-                  } else {
-                    setShowAuthModal(true);
-                  }
-                }}
-                aria-label={user ? 'Open profile' : 'Sign in'}
-                className="flex h-10 items-center gap-2 rounded-xl bg-[#ECFDF5] px-2.5 text-xs font-bold text-[#064E3B] transition-colors hover:bg-[#D1FAE5]"
-              >
-                <span className="flex h-6 w-6 items-center justify-center rounded-lg bg-[#064E3B] text-[11px] font-bold text-white">
-                  {initials}
-                </span>
-                <span className="hidden sm:inline whitespace-nowrap">
-                  {user ? profile?.fullName?.split(' ')[0] || 'Account' : 'Sign In'}
-                </span>
-              </button>
+              {showAccountMenu && user && activePortal !== 'customer' && (
+                <div className="absolute right-0 top-12 z-50 w-56 rounded-2xl border border-[#E2EAE5] bg-white p-3 shadow-xl">
+                  <p className="truncate text-xs font-bold text-[#0F1F18]">
+                    {profile?.fullName || user.displayName || activePortalMeta.label}
+                  </p>
+                  <p className="mt-0.5 truncate text-[11px] text-[#52685D]">{user.email}</p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowAccountMenu(false);
+                      void logout();
+                    }}
+                    className="mt-3 flex min-h-[38px] w-full items-center justify-center gap-1.5 rounded-xl bg-red-50 text-xs font-bold text-red-700 hover:bg-red-100"
+                  >
+                    <LogOut className="h-3.5 w-3.5" />
+                    Sign Out
+                  </button>
+                </div>
+              )}
             </div>
           </header>
 
@@ -357,7 +432,7 @@ function MainShell() {
       )}
 
       {/* Modals & Drawers */}
-      {(showAuthModal || needsProfileCompletion) && (
+      {(showAuthModal || (activePortal === 'customer' && needsProfileCompletion)) && (
         <AuthScreen
           isModal
           onClose={() => {

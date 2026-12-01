@@ -1,4 +1,4 @@
-name: Build GramReach Android APK
+name: Build GramReach 4 Separate Android APKs
 
 on:
   push:
@@ -11,9 +11,33 @@ permissions:
   contents: read
 
 jobs:
-  build-android-apk:
-    name: Build Installable Android APK
+  build-apk:
+    name: Build ${{ matrix.app_name }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - portal: customer
+            app_id: com.gramreach.customer
+            app_name: GramReach Customer
+            apk_name: GramReach-Customer.apk
+            artifact_name: GramReach-Customer-APK
+          - portal: delivery
+            app_id: com.gramreach.delivery
+            app_name: GramReach Delivery
+            apk_name: GramReach-Delivery.apk
+            artifact_name: GramReach-Delivery-APK
+          - portal: merchant
+            app_id: com.gramreach.merchant
+            app_name: GramReach Merchant
+            apk_name: GramReach-Merchant.apk
+            artifact_name: GramReach-Merchant-APK
+          - portal: admin
+            app_id: com.gramreach.admin
+            app_name: GramReach Admin
+            apk_name: GramReach-Admin.apk
+            artifact_name: GramReach-Admin-APK
 
     steps:
       - name: Checkout repository
@@ -54,8 +78,32 @@ jobs:
       - name: Install npm dependencies
         run: npm install --legacy-peer-deps --no-audit --no-fund
 
-      - name: Build GramReach Web Bundle
+      - name: Configure App Identity (${{ matrix.app_name }})
+        run: |
+          node -e '
+            const fs = require("fs");
+            const appId = "${{ matrix.app_id }}";
+            const appName = "${{ matrix.app_name }}";
+
+            const cap = JSON.parse(fs.readFileSync("capacitor.config.json", "utf8"));
+            cap.appId = appId;
+            cap.appName = appName;
+            fs.writeFileSync("capacitor.config.json", JSON.stringify(cap, null, 2) + "\n");
+
+            const stringsXml = `<?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <string name="app_name">${appName}</string>
+              <string name="title_activity_main">${appName}</string>
+              <string name="package_name">${appId}</string>
+              <string name="custom_url_scheme">${appId}</string>
+          </resources>
+          `;
+            fs.writeFileSync("android/app/src/main/res/values/strings.xml", stringsXml);
+          '
+
+      - name: Build Dedicated Web Bundle (${{ matrix.portal }})
         env:
+          VITE_APP_PORTAL: ${{ matrix.portal }}
           VITE_GOOGLE_MAPS_API_KEY: ${{ secrets.VITE_GOOGLE_MAPS_API_KEY }}
           VITE_API_BASE_URL: ${{ secrets.VITE_API_BASE_URL }}
         run: npm run build
@@ -67,30 +115,57 @@ jobs:
           fi
           npx cap sync android
 
-      - name: Build Android APK (Debug - Ready to Install)
+      - name: Build Android APK (${{ matrix.apk_name }})
         run: |
           chmod +x android/gradlew
           cd android
-          ./gradlew assembleDebug --no-daemon
+          ./gradlew assembleDebug --no-daemon -PappId="${{ matrix.app_id }}"
 
-      - name: Prepare APK Artifact
+      - name: Prepare APK Artifact (${{ matrix.apk_name }})
         run: |
           mkdir -p release-apk
-          cp android/app/build/outputs/apk/debug/app-debug.apk release-apk/GramReach-Logistics.apk
-          ls -lh release-apk/GramReach-Logistics.apk
+          cp android/app/build/outputs/apk/debug/app-debug.apk "release-apk/${{ matrix.apk_name }}"
+          ls -lh "release-apk/${{ matrix.apk_name }}"
 
-      - name: Upload GramReach-Logistics.apk Artifact
+      - name: Upload ${{ matrix.artifact_name }}
         uses: actions/upload-artifact@v4
         with:
-          name: GramReach-Logistics-Android-APK
-          path: release-apk/GramReach-Logistics.apk
+          name: ${{ matrix.artifact_name }}
+          path: release-apk/${{ matrix.apk_name }}
+          retention-days: 30
+          if-no-files-found: error
+
+  bundle-all-apks:
+    name: Bundle All 4 GramReach APKs
+    needs: build-apk
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download All 4 Built APKs
+        uses: actions/download-artifact@v4
+        with:
+          path: all-apks
+          pattern: GramReach-*-APK
+          merge-multiple: true
+
+      - name: Verify All 4 APKs
+        run: ls -lh all-apks
+
+      - name: Upload Combined All-4-Apps ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: GramReach-All-4-Apps-APKs
+          path: all-apks/*.apk
           retention-days: 30
           if-no-files-found: error
 
       - name: Write Download Summary
         run: |
-          echo "## GramReach Logistics Android APK Ready" >> $GITHUB_STEP_SUMMARY
+          echo "## 4 Separate GramReach Android APKs Ready" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
-          echo "1. Scroll down to the **Artifacts** section on this workflow run page." >> $GITHUB_STEP_SUMMARY
-          echo "2. Click **GramReach-Logistics-Android-APK** to download the ZIP file." >> $GITHUB_STEP_SUMMARY
-          echo "3. Unzip and install **GramReach-Logistics.apk** on your Android phone." >> $GITHUB_STEP_SUMMARY
+          echo "All 4 apps have unique package IDs and can be installed side-by-side on the same Android phone:" >> $GITHUB_STEP_SUMMARY
+          echo "- **GramReach-Customer.apk** (\`com.gramreach.customer\`) — Customer Booking, Dual-QR Receipts & Tracking" >> $GITHUB_STEP_SUMMARY
+          echo "- **GramReach-Delivery.apk** (\`com.gramreach.delivery\`) — Delivery Executive App & Live GPS" >> $GITHUB_STEP_SUMMARY
+          echo "- **GramReach-Merchant.apk** (\`com.gramreach.merchant\`) — Merchant KYC, QR Scanner & Scan History" >> $GITHUB_STEP_SUMMARY
+          echo "- **GramReach-Admin.apk** (\`com.gramreach.admin\`) — Admin Operations, Create Logistics & Full Control" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "Download individual APKs or **GramReach-All-4-Apps-APKs** from the Artifacts section below." >> $GITHUB_STEP_SUMMARY

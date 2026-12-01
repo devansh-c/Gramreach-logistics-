@@ -1,10 +1,12 @@
 apply plugin: 'com.android.application'
 
+def customAppId = project.hasProperty('appId') ? project.property('appId') : "com.gramreach.logistics"
+
 android {
     namespace = "com.gramreach.logistics"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
-        applicationId "com.gramreach.logistics"
+        applicationId customAppId
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 1

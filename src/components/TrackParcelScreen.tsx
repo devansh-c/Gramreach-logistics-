@@ -19,6 +19,11 @@ import {
   subscribeTrackingEvents,
 } from '../lib/firestoreService';
 import { downloadBookingReceipt } from '../lib/receipt';
+import {
+  buildCustomerTrackQrValue,
+  buildMerchantScanQrValue,
+  normalizeTrackingCodeInput,
+} from '../lib/qrPayloads';
 import { ShipmentTrackingMap } from './GoogleMapsWrapper';
 import { SHIPMENT_STAGES, type DeliveryAssignmentRecord, type ShipmentTrackingEvent } from '../types/logistics';
 
@@ -42,7 +47,7 @@ export function TrackParcelScreen() {
   }, [selectedTrackingAwb, bookings, activeCode]);
 
   const activeBooking = useMemo(() => {
-    const clean = activeCode.trim().toUpperCase();
+    const clean = normalizeTrackingCodeInput(activeCode);
     if (!clean) return bookings[0] || null;
     return (
       bookings.find(
@@ -80,7 +85,7 @@ export function TrackParcelScreen() {
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
-    setActiveCode(queryInput.trim().toUpperCase());
+    setActiveCode(normalizeTrackingCodeInput(queryInput));
   };
 
   const currentStageIndex = useMemo(() => {
@@ -271,18 +276,67 @@ export function TrackParcelScreen() {
                 </div>
               </div>
 
-              {showQrModal && (
-                <div className="mt-4 flex flex-col items-center gap-3 rounded-2xl border border-[#E2EAE5] bg-[#F7F9F8] p-4 sm:flex-row">
-                  <div className="rounded-xl bg-white p-2.5">
-                    <QRCodeSVG value={activeBooking.awbNumber} size={96} fgColor="#064E3B" />
+              {activeBooking.lastHubLocation && (
+                <div className="mt-4 flex items-start gap-3 rounded-2xl border border-[#B7E4C7] bg-[#ECFDF5] p-4 text-xs text-[#064E3B]">
+                  <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[#16A34A]" />
+                  <div>
+                    <p className="font-bold">
+                      Latest Hub Scan Location: {activeBooking.lastHubLocation}
+                    </p>
+                    <p className="mt-0.5 text-[#2E5442]">
+                      {activeBooking.lastScannedMerchantName
+                        ? `Scanned at ${activeBooking.lastScannedMerchantName} Hub`
+                        : 'Verified hub scan recorded'}
+                    </p>
                   </div>
-                  <div className="text-center sm:text-left">
-                    <p className="font-mono text-sm font-bold text-[#064E3B]">
-                      {activeBooking.awbNumber}
-                    </p>
-                    <p className="mt-0.5 text-xs text-[#52685D]">
-                      Show this QR code to the GramReach pickup executive for quick handheld scanning.
-                    </p>
+                </div>
+              )}
+
+              {showQrModal && (
+                <div className="mt-4 grid gap-3 rounded-2xl border border-[#E2EAE5] bg-[#F7F9F8] p-4 sm:grid-cols-2">
+                  <div className="flex items-center gap-3 rounded-xl bg-white p-3">
+                    <div className="shrink-0 rounded-lg border border-[#E2EAE5] p-1.5">
+                      <QRCodeSVG
+                        value={buildCustomerTrackQrValue(activeBooking.awbNumber)}
+                        size={84}
+                        fgColor="#064E3B"
+                      />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-[11px] font-bold uppercase text-[#064E3B]">
+                        QR 1 · Customer Track
+                      </p>
+                      <p className="mt-0.5 truncate font-mono text-xs font-bold text-[#0F1F18]">
+                        {activeBooking.awbNumber}
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-[#52685D]">
+                        Customer order tracking QR
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-3 rounded-xl bg-white p-3">
+                    <div className="shrink-0 rounded-lg border border-[#E2EAE5] p-1.5">
+                      <QRCodeSVG
+                        value={buildMerchantScanQrValue(
+                          activeBooking.bookingId,
+                          activeBooking.awbNumber
+                        )}
+                        size={84}
+                        fgColor="#0F1F18"
+                      />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-[11px] font-bold uppercase text-[#0F1F18]">
+                        QR 2 · Merchant Hub
+                      </p>
+                      <p className="mt-0.5 truncate font-mono text-xs font-bold text-[#0F1F18]">
+                        {activeBooking.bookingId}
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-[#52685D]">
+                        Merchant scanner updates hub location
+                      </p>
+                    </div>
                   </div>
                 </div>
               )}
